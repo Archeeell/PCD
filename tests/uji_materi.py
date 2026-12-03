@@ -19,8 +19,10 @@ from src.op_01_titik.contrast import adjust_contrast
 from src.op_01_titik.negasi import negate
 from src.op_01_titik.konversi_grayscale import rgb_ke_grayscale, grayscale_ke_rgb
 from src.op_01_titik.thresholding_tunggal import apply_threshold
-from src.op_geometri import (flip_horizontal, flip_vertical, flip_combined,
-                                   rotate_90_cw, rotate_180_cw, crop_image, scale_image)
+from src.op_02_geometri.flipping import flip_horizontal, flip_vertical, flip_combined
+from src.op_02_geometri.rotating import rotate_90_cw, rotate_180_cw, rotate_free
+from src.op_02_geometri.cropping import crop_image
+from src.op_02_geometri.scaling import scale_image
 from src.op_bingkai import (blend_images, detect_motion,
                                   logic_and, logic_or, logic_xor, logic_sub, logic_not)
 from src.op_global import histogram_equalization
@@ -273,50 +275,60 @@ print("=" * 60)
 # Baris 0: [10, 20, 30]
 # Baris 1: [40, 50, 60]
 D = [[10, 20, 30], [40, 50, 60]]
-CG = buat_citra_gray(D)
 
 # Flip horizontal: baris[y] dibalik
-fh = flip_horizontal(CG)
-cek("Flip H [0][0]", fh.kanal[0][0][0], 30)
-cek("Flip H [0][2]", fh.kanal[0][0][2], 10)
-cek("Flip H [1][1]", fh.kanal[0][1][1], 50)
+fh = flip_horizontal(D)
+cek("Flip H [0][0]", fh[0][0], 30)
+cek("Flip H [0][2]", fh[0][2], 10)
+cek("Flip H [1][1]", fh[1][1], 50)
 
 # Flip vertical: baris dibalik
-fv = flip_vertical(CG)
-cek("Flip V [0][0]", fv.kanal[0][0][0], 40)
-cek("Flip V [1][0]", fv.kanal[0][1][0], 10)
+fv = flip_vertical(D)
+cek("Flip V [0][0]", fv[0][0], 40)
+cek("Flip V [1][0]", fv[1][0], 10)
 
 # Flip combined
-fc = flip_combined(CG)
-cek("Flip C [0][0]", fc.kanal[0][0][0], 60)
-cek("Flip C [1][2]", fc.kanal[0][1][2], 10)
+fc = flip_combined(D)
+cek("Flip C [0][0]", fc[0][0], 60)
+cek("Flip C [1][2]", fc[1][2], 10)
 
 # Rotasi 90 CW: lebar_baru=2, tinggi_baru=3
-r90 = rotate_90_cw(CG)
-assert r90.lebar == 2 and r90.tinggi == 3, "Ukuran rotasi 90 salah"
-# dst[y_dst=x_src][x_dst=h_baru-1-y_src] = src[y_src][x_src]
-# src[0][0]=10 -> dst[0][1]=10
-cek("Rotasi 90 CW [0][1]", r90.kanal[0][0][1], 10)
-# src[1][2]=60 -> dst[2][0]=60
-cek("Rotasi 90 CW [2][0]", r90.kanal[0][2][0], 60)
+r90 = rotate_90_cw(D)
+assert len(r90[0]) == 2 and len(r90) == 3, "Ukuran rotasi 90 salah"
+cek("Rotasi 90 CW [0][1]", r90[0][1], 10)
+cek("Rotasi 90 CW [2][0]", r90[2][0], 60)
 
 # Rotasi 180 CW
-r180 = rotate_180_cw(CG)
-cek("Rotasi 180 [0][0]", r180.kanal[0][0][0], 60)
-cek("Rotasi 180 [1][2]", r180.kanal[0][1][2], 10)
+r180 = rotate_180_cw(D)
+cek("Rotasi 180 [0][0]", r180[0][0], 60)
+cek("Rotasi 180 [1][2]", r180[1][2], 10)
+
+# Rotasi bebas 0 derajat mempertahankan matriks
+r0 = rotate_free(D, 0.0)
+cek("Rotasi bebas 0 deg ukuran", (len(r0), len(r0[0])), (2, 3))
 
 # Crop [1:3) x [0:2) -> lebar=2, tinggi=2
-cr = crop_image(CG, xl=1, yt=0, xr=3, yb=2)
-cek("Crop [0][0]", cr.kanal[0][0][0], 20)
-cek("Crop [1][1]", cr.kanal[0][1][1], 60)
+cr = crop_image(D, xl=1, yt=0, xr=3, yb=2)
+cek("Crop [0][0]", cr[0][0], 20)
+cek("Crop [1][1]", cr[1][1], 60)
+try:
+    crop_image(D, xl=2, yt=0, xr=2, yb=2)
+    cek("Crop batas tidak valid ditolak", False, True)
+except ValueError:
+    cek("Crop batas tidak valid ditolak", True, True)
 
 # Scale 2x horizontal, 2x vertical -> lebar=6, tinggi=4
-sc = scale_image(CG, sh=2.0, sv=2.0)
-assert sc.lebar == 6 and sc.tinggi == 4
-cek("Scale 2x [0][0]", sc.kanal[0][0][0], 10)
-cek("Scale 2x [0][1]", sc.kanal[0][0][1], 10)  # sama dengan [0][0]
-cek("Scale 2x [0][2]", sc.kanal[0][0][2], 20)
-cek("Scale 2x [1][0]", sc.kanal[0][1][0], 10)  # sama dengan [0][0]
+sc = scale_image(D, sh=2.0, sv=2.0)
+assert len(sc[0]) == 6 and len(sc) == 4
+cek("Scale 2x [0][0]", sc[0][0], 10)
+cek("Scale 2x [0][1]", sc[0][1], 10)
+cek("Scale 2x [0][2]", sc[0][2], 20)
+cek("Scale 2x [1][0]", sc[1][0], 10)
+try:
+    scale_image(D, sh=0.0, sv=2.0)
+    cek("Scale sh<=0 ditolak", False, True)
+except ValueError:
+    cek("Scale sh<=0 ditolak", True, True)
 
 print("\n=" * 3)
 print("UJI OPERASI TITIK")
