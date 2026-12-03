@@ -30,12 +30,16 @@ from src.op_04_global.histogram import hitung_histogram
 from src.op_04_global.ekualisasi_histogram import histogram_equalization
 from src.op_thresholding import (histogram_analysis_threshold, otsu_threshold, adaptive_mean_threshold,
                                        adaptive_gaussian_threshold)
-from src.op_neighborhood import (smoothing, sharpening, edge_detection,
-                                       emboss_response, emboss,
-                                       _uint8_dari_float_kanal, GRADIENTS, LAPLACIANS)
-from src.noise_mean import mean_filter
-from src.noise_median import median_filter as noise_median_filter
-from src.noise_midpoint import midpoint_filter
+from src.op_05_bertetangga.deteksi_tepi import (
+    GRADIENTS, LAPLACIANS, hitung_komponen_gradien, gabung_gradien, edge_detection
+)
+from src.op_05_bertetangga.smoothing import smoothing
+from src.op_05_bertetangga.sharpening import sharpening
+from src.op_05_bertetangga.emboss import emboss_response, emboss
+from src.op_05_bertetangga.noise_mean import mean_filter
+from src.op_05_bertetangga.noise_median import median_filter as noise_median_filter
+from src.op_05_bertetangga.noise_midpoint import midpoint_filter
+from src.op_05_bertetangga.noise_gaussian import gaussian_filter
 from src.op_ekstraksi import (ekstrak_karakteristik, get_pixel, set_pixel,
                                    buat_citra_baru, simpan_bmp_manual, muat_bmp_manual,
                                    ekstrak_header_file)
@@ -104,140 +108,104 @@ print("UJI OPERASI BERTETANGGA")
 print("=" * 60)
 
 # Smoothing 5-titik -> 154
-sm5_k = smoothing(C5, 5)
-sm5_val = round(sm5_k[0][Y][X])
-cek("Smoothing 5-titik (2,2)", sm5_val, 154)
+sm5 = smoothing(DATA_5X5, 5)
+cek("Smoothing 5-titik (2,2)", sm5[Y][X], 154)
 
 # Smoothing 3x3 -> 153
-sm3_k = smoothing(C5, 3)
-sm3_val = round(sm3_k[0][Y][X])
-cek("Smoothing 3x3 (2,2)", sm3_val, 153)
+sm3 = smoothing(DATA_5X5, 3)
+cek("Smoothing 3x3 (2,2)", sm3[Y][X], 153)
 
 # Smoothing 5x5 -> 158
-sm25_k = smoothing(C5, 25)
-sm25_val = round(sm25_k[0][Y][X])
-cek("Smoothing 5x5 (2,2)", sm25_val, 158)
+sm25 = smoothing(DATA_5X5, 25)
+cek("Smoothing 5x5 (2,2)", sm25[Y][X], 158)
 
 # Sharpening alpha=1 5-titik -> 190
-sh5_k = sharpening(C5, alpha=1.0, neighborhood=5)
-sh5_val = round(sh5_k[0][Y][X])
-sh5_clamped = max(0, min(255, sh5_val))
-cek("Sharpening 5-titik alpha=1 (2,2)", sh5_clamped, 190)
+sh5 = sharpening(DATA_5X5, alpha=1.0, neighborhood=5)
+cek("Sharpening 5-titik alpha=1 (2,2)", sh5[Y][X], 190)
 
 # Sharpening alpha=1 9-titik -> 220
-sh9_k = sharpening(C5, alpha=1.0, neighborhood=9)
-sh9_val = round(sh9_k[0][Y][X])
-sh9_clamped = max(0, min(255, sh9_val))
-cek("Sharpening 9-titik alpha=1 (2,2)", sh9_clamped, 220)
+sh9 = sharpening(DATA_5X5, alpha=1.0, neighborhood=9)
+cek("Sharpening 9-titik alpha=1 (2,2)", sh9[Y][X], 220)
 
 # Median 3x3 -> 150
-med_c = noise_median_filter(C5, 3)
-cek("Median 3x3 (2,2)", piksel(med_c, X, Y), 150)
+med_c = noise_median_filter(DATA_5X5, 3)
+cek("Median 3x3 (2,2)", med_c[Y][X], 150)
 
 # Mean 3x3 -> 153
-mean_c = mean_filter(C5, 3)
-cek("Mean 3x3 (2,2)", piksel(mean_c, X, Y), 153)
+mean_c = mean_filter(DATA_5X5, 3)
+cek("Mean 3x3 (2,2)", mean_c[Y][X], 153)
 
 # Midpoint 3x3 -> 160
-mid_c = midpoint_filter(C5, 3)
-cek("Midpoint 3x3 (2,2)", piksel(mid_c, X, Y), 160)
+mid_c = midpoint_filter(DATA_5X5, 3)
+cek("Midpoint 3x3 (2,2)", mid_c[Y][X], 160)
+
+# Gaussian 3x3 sigma=1.0 (berada dalam rentang tetangga valid 120..200)
+gauss_c = gaussian_filter(DATA_5X5, 3, 1.0)
+cek("Gaussian 3x3 (2,2) pada rentang valid", 140 <= gauss_c[Y][X] <= 170, True)
+
+# Validasi ukuran jendela genap ditolak ValueError
+for nama_fn, fn in [("Mean", mean_filter), ("Median", noise_median_filter), ("Midpoint", midpoint_filter)]:
+    try:
+        fn(DATA_5X5, 4)
+        cek(f"{nama_fn} jendela genap ditolak", False, True)
+    except ValueError:
+        cek(f"{nama_fn} jendela genap ditolak", True, True)
 
 print("\n--- Emboss ---")
 # Emboss beta=2 kiri, respons mentah di (2,2) -> 0
-emb_kiri = emboss_response(C5, beta=2, direction="Dari arah kiri")
-emb_kiri_val = round(emb_kiri[0][Y][X])
-cek("Emboss kiri raw (2,2)", emb_kiri_val, 0)
+emb_kiri = emboss_response(DATA_5X5, beta=2, direction="Dari arah kiri")
+cek("Emboss kiri raw (2,2)", round(emb_kiri[Y][X]), 0)
+cek("Emboss kiri final (2,2) -> 128", emboss(DATA_5X5, beta=2, direction="Dari arah kiri")[Y][X], 128)
 
 # Emboss beta=2 kanan atas, respons mentah di (2,2) -> 40
-emb_kanan = emboss_response(C5, beta=2, direction="Dari arah kanan atas")
-emb_kanan_val = round(emb_kanan[0][Y][X])
-cek("Emboss kanan atas raw (2,2)", emb_kanan_val, 40)
+emb_kanan = emboss_response(DATA_5X5, beta=2, direction="Dari arah kanan atas")
+cek("Emboss kanan atas raw (2,2)", round(emb_kanan[Y][X]), 40)
+cek("Emboss kanan atas final (2,2) -> 168", emboss(DATA_5X5, beta=2, direction="Dari arah kanan atas")[Y][X], 168)
 
 print("\n--- Laplacian ---")
 # Laplacian 9 titik I -> 60
-lap9_k = edge_detection(C5, "Laplacian 9 titik I", 4)
-lap9_val = round(lap9_k[0][Y][X])
-cek("Laplacian 9 titik I (2,2)", lap9_val, 60)
+lap9 = edge_detection(DATA_5X5, "Laplacian 9 titik I", 4)
+cek("Laplacian 9 titik I (2,2)", lap9[Y][X], 60)
 
 print("\n--- Deteksi Tepi Roberts ---")
-# Roberts K1=40, K2=30
-rob_kx = GRADIENTS["Roberts"][0]
-rob_ky = GRADIENTS["Roberts"][1]
-rob_gx_k = korelasi_kanal(C5.kanal[0], C5.tinggi, C5.lebar, rob_kx, 2, 2)
-rob_gy_k = korelasi_kanal(C5.kanal[0], C5.tinggi, C5.lebar, rob_ky, 2, 2)
+rob_gx_k, rob_gy_k = hitung_komponen_gradien(DATA_5X5, "Roberts")
 rob_gx = round(rob_gx_k[Y][X])
 rob_gy = round(rob_gy_k[Y][X])
-# Padding Roberts: before=(2-1)//2=0, after=1; piksel (2,2) map ke posisi (2,3) di padded
-# Nilai teoritis dari PDF: K1=40, K2=30
 cek("Roberts K1 (2,2)", abs(rob_gx), 40)
 cek("Roberts K2 (2,2)", abs(rob_gy), 30)
 
-# Kombinasi Roberts: jumlah=70, max=40, rerata=35, magnitude=sqrt(40^2+30^2)=50
-rob_sum  = abs(rob_gx) + abs(rob_gy)
-rob_max  = max(abs(rob_gx), abs(rob_gy))
-rob_avg  = (abs(rob_gx) + abs(rob_gy)) / 2
-rob_mag  = math.sqrt(rob_gx**2 + rob_gy**2)
-cek("Roberts combo-1 jumlah (2,2)", rob_sum, 70)
-cek("Roberts combo-2 maksimum (2,2)", rob_max, 40)
-cek("Roberts combo-3 rerata (2,2)", rob_avg, 35.0)
-cek("Roberts combo-4 magnitude (2,2)", round(rob_mag), 50)
+cek("Roberts combo-1 jumlah (2,2)", edge_detection(DATA_5X5, "Roberts", 1)[Y][X], 70)
+cek("Roberts combo-2 maksimum (2,2)", edge_detection(DATA_5X5, "Roberts", 2)[Y][X], 40)
+cek("Roberts combo-3 rerata (2,2)", edge_detection(DATA_5X5, "Roberts", 3)[Y][X], 35)
+cek("Roberts combo-4 magnitude (2,2)", edge_detection(DATA_5X5, "Roberts", 4)[Y][X], 50)
 
 print("\n--- Deteksi Tepi Prewitt ---")
-pre_kx = GRADIENTS["Prewitt"][0]
-pre_ky = GRADIENTS["Prewitt"][1]
-pre_gx_k = korelasi_kanal(C5.kanal[0], C5.tinggi, C5.lebar, pre_kx, 3, 3)
-pre_gy_k = korelasi_kanal(C5.kanal[0], C5.tinggi, C5.lebar, pre_ky, 3, 3)
-pre_gx = round(pre_gx_k[Y][X])
-pre_gy = round(pre_gy_k[Y][X])
-cek("Prewitt K1 (2,2)", abs(pre_gx), 80)
-cek("Prewitt K2 (2,2)", abs(pre_gy), 150)
-pre_sum = abs(pre_gx) + abs(pre_gy)
-pre_max = max(abs(pre_gx), abs(pre_gy))
-pre_avg = (abs(pre_gx) + abs(pre_gy)) / 2
-pre_mag = math.sqrt(pre_gx**2 + pre_gy**2)
-cek("Prewitt combo-1 jumlah", pre_sum, 230)
-cek("Prewitt combo-2 maksimum", pre_max, 150)
-cek("Prewitt combo-3 rerata", pre_avg, 115.0)
-cek("Prewitt combo-4 magnitude", round(pre_mag), 170)
+pre_gx_k, pre_gy_k = hitung_komponen_gradien(DATA_5X5, "Prewitt")
+cek("Prewitt K1 (2,2)", abs(round(pre_gx_k[Y][X])), 80)
+cek("Prewitt K2 (2,2)", abs(round(pre_gy_k[Y][X])), 150)
+cek("Prewitt combo-1 jumlah", edge_detection(DATA_5X5, "Prewitt", 1)[Y][X], 230)
+cek("Prewitt combo-2 maksimum", edge_detection(DATA_5X5, "Prewitt", 2)[Y][X], 150)
+cek("Prewitt combo-3 rerata", edge_detection(DATA_5X5, "Prewitt", 3)[Y][X], 115)
+cek("Prewitt combo-4 magnitude", edge_detection(DATA_5X5, "Prewitt", 4)[Y][X], 170)
 
 print("\n--- Deteksi Tepi Sobel ---")
-sob_kx = GRADIENTS["Sobel"][0]
-sob_ky = GRADIENTS["Sobel"][1]
-sob_gx_k = korelasi_kanal(C5.kanal[0], C5.tinggi, C5.lebar, sob_kx, 3, 3)
-sob_gy_k = korelasi_kanal(C5.kanal[0], C5.tinggi, C5.lebar, sob_ky, 3, 3)
-sob_gx = round(sob_gx_k[Y][X])
-sob_gy = round(sob_gy_k[Y][X])
-cek("Sobel K1 (2,2)", abs(sob_gx), 90)
-cek("Sobel K2 (2,2)", abs(sob_gy), 210)
-sob_sum = min(255, abs(sob_gx) + abs(sob_gy))
-sob_max = max(abs(sob_gx), abs(sob_gy))
-sob_avg = (abs(sob_gx) + abs(sob_gy)) / 2
-sob_mag = math.sqrt(sob_gx**2 + sob_gy**2)
-cek("Sobel combo-1 jumlah (clamp)", sob_sum, 255)
-cek("Sobel combo-2 maksimum", sob_max, 210)
-cek("Sobel combo-3 rerata", round(sob_avg), 150)
-cek("Sobel combo-4 magnitude", round(sob_mag), 228)
+sob_gx_k, sob_gy_k = hitung_komponen_gradien(DATA_5X5, "Sobel")
+cek("Sobel K1 (2,2)", abs(round(sob_gx_k[Y][X])), 90)
+cek("Sobel K2 (2,2)", abs(round(sob_gy_k[Y][X])), 210)
+cek("Sobel combo-1 jumlah (clamp)", edge_detection(DATA_5X5, "Sobel", 1)[Y][X], 255)
+cek("Sobel combo-2 maksimum", edge_detection(DATA_5X5, "Sobel", 2)[Y][X], 210)
+cek("Sobel combo-3 rerata", edge_detection(DATA_5X5, "Sobel", 3)[Y][X], 150)
+cek("Sobel combo-4 magnitude", edge_detection(DATA_5X5, "Sobel", 4)[Y][X], 228)
 
 print("\n--- Deteksi Tepi Isotropik ---")
-# K1 = -1*180 + 0*160 + 1*150 + (-sqrt2)*160 + 0*160 + sqrt2*150
-#        + -1*120 + 0*150 + 1*120
-# = -180 + 150 - 160*sqrt2 + 150*sqrt2 - 120 + 120
-# = -10 - 10*sqrt2 = -10 - 14.142... = -24.142 -> abs ~= 24?
-# PDF says K1=84. Let's compute from actual formula via our code:
-iso_kx = GRADIENTS["Isotropik"][0]
-iso_ky = GRADIENTS["Isotropik"][1]
-iso_gx_k = korelasi_kanal(C5.kanal[0], C5.tinggi, C5.lebar, iso_kx, 3, 3)
-iso_gy_k = korelasi_kanal(C5.kanal[0], C5.tinggi, C5.lebar, iso_ky, 3, 3)
+iso_gx_k, iso_gy_k = hitung_komponen_gradien(DATA_5X5, "Isotropik")
 iso_gx_raw = iso_gx_k[Y][X]
 iso_gy_raw = iso_gy_k[Y][X]
 iso_gx = round(abs(iso_gx_raw))
 iso_gy = round(abs(iso_gy_raw))
 print(f"  INFO: Isotropik K1 raw={iso_gx_raw:.3f}, K2 raw={iso_gy_raw:.3f}")
 print(f"  INFO: |K1|={iso_gx}, |K2|={iso_gy}")
-# PDF menulis K1=84, K2=177 (diperkirakan keliru; manual: -90 - 60*sqrt2 ~ -174.85)
-# Kita gunakan toleransi +-3 terhadap nilai PDF (177)
 iso_mag = math.sqrt(iso_gx_raw**2 + iso_gy_raw**2)
-iso_sum = iso_gx + iso_gy
 iso_max = max(iso_gx, iso_gy)
 iso_avg = (iso_gx + iso_gy) / 2
 cek("Isotropik combo-2 maksimum (tol 3 vs PDF 177)", int(iso_max), 175, toleransi=3)
