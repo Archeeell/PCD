@@ -42,9 +42,13 @@ from src.op_05_bertetangga.noise_mean import mean_filter
 from src.op_05_bertetangga.noise_median import median_filter as noise_median_filter
 from src.op_05_bertetangga.noise_midpoint import midpoint_filter
 from src.op_05_bertetangga.noise_gaussian import gaussian_filter
-from src.op_ekstraksi import (ekstrak_karakteristik, get_pixel, set_pixel,
-                                   buat_citra_baru, simpan_bmp_manual, muat_bmp_manual,
-                                   ekstrak_header_file)
+from src.op_07_ekstraksi_citra.karakteristik_dan_piksel import (
+    ekstrak_karakteristik, get_pixel, set_pixel
+)
+from src.op_07_ekstraksi_citra.baca_header_file import ekstrak_header_file
+from src.op_07_ekstraksi_citra.buat_citra_dan_bmp import (
+    buat_citra_baru, simpan_bmp_manual, muat_bmp_manual
+)
 from src.op_kompresi import (hitung_rms, hitung_psnr, hitung_rasio_kompresi,
                              bangun_pohon_huffman, bangun_tabel_kode_huffman,
                              huffman_encode_data, huffman_decode_data,
@@ -455,26 +459,26 @@ print("UJI PEMBUATAN, KARAKTERISTIK & EKSTRAKSI CITRA")
 print("=" * 60)
 # 1. Uji Pembuatan Citra
 c_gray = buat_citra_baru(10, 8, mode="L", pola="kosong", nilai=128)
-cek("Pembuatan Grayscale Lebar", c_gray.lebar, 10)
-cek("Pembuatan Grayscale Tinggi", c_gray.tinggi, 8)
-cek("Pembuatan Grayscale Mode", c_gray.mode, "L")
+cek("Pembuatan Grayscale Lebar", len(c_gray[0]), 10)
+cek("Pembuatan Grayscale Tinggi", len(c_gray), 8)
 cek("Pembuatan Grayscale Nilai Dasar", get_pixel(c_gray, 0, 0), 128)
 
 c_rgb = buat_citra_baru(6, 6, mode="RGB", pola="catur", ukuran_kotak=3,
                         warna1=(255, 0, 0), warna2=(0, 255, 0))
-cek("Pembuatan RGB Lebar", c_rgb.lebar, 6)
-cek("Pembuatan RGB Tinggi", c_rgb.tinggi, 6)
-cek("Pembuatan RGB Mode", c_rgb.mode, "RGB")
+cek("Pembuatan RGB Lebar", len(c_rgb[0]), 6)
+cek("Pembuatan RGB Tinggi", len(c_rgb), 6)
 cek("Papan Catur Kotak (0,0)", get_pixel(c_rgb, 0, 0), (255, 0, 0))
 cek("Papan Catur Kotak (3,0)", get_pixel(c_rgb, 3, 0), (0, 255, 0))
 
 # 2. Uji Ekstraksi Karakteristik
 info_g = ekstrak_karakteristik(c_gray)
+cek("Karakteristik Gray Mode", info_g["mode"], "L")
 cek("Karakteristik Gray Bit Depth", info_g["bit_depth"], 8)
 cek("Karakteristik Gray Channel", info_g["jumlah_channel"], 1)
 cek("Karakteristik Gray Total Piksel", info_g["total_piksel"], 80)
 
 info_rgb = ekstrak_karakteristik(c_rgb)
+cek("Karakteristik RGB Mode", info_rgb["mode"], "RGB")
 cek("Karakteristik RGB Bit Depth", info_rgb["bit_depth"], 24)
 cek("Karakteristik RGB Channel", info_rgb["jumlah_channel"], 3)
 cek("Karakteristik RGB Total Piksel", info_rgb["total_piksel"], 36)
@@ -485,23 +489,33 @@ cek("Set/Get Intensitas Titik Gray", get_pixel(c_gray, 5, 4), 210)
 set_pixel(c_rgb, 2, 2, (10, 20, 30))
 cek("Set/Get Intensitas Titik RGB", get_pixel(c_rgb, 2, 2), (10, 20, 30))
 
-# 4. Uji Simpan & Muat BMP Biner Manual (No Library)
+# 4. Uji Simpan & Muat BMP Biner Manual (termasuk lebar non-kelipatan-4 untuk padding)
 import tempfile
 import os
 tmp_bmp = os.path.join(tempfile.gettempdir(), "test_manual_pcd.bmp")
+tmp_bmp_5 = os.path.join(tempfile.gettempdir(), "test_manual_pcd_5x5.bmp")
 try:
     simpan_bmp_manual(c_rgb, tmp_bmp)
+    meta_header = ekstrak_header_file(tmp_bmp)
+    cek("Header Reader BMP Type", meta_header["tipe_file"], "Windows Bitmap (BMP)")
     citra_loaded, meta_loaded = muat_bmp_manual(tmp_bmp)
     cek("BMP File Header Type", meta_loaded["tipe_file"], "Windows Bitmap (BMP)")
     cek("BMP File Bit Depth", meta_loaded["bit_depth"], 24)
-    cek("BMP File Lebar", citra_loaded.lebar, 6)
-    cek("BMP File Tinggi", citra_loaded.tinggi, 6)
+    cek("BMP File Lebar", len(citra_loaded[0]), 6)
+    cek("BMP File Tinggi", len(citra_loaded), 6)
     cek("BMP Piksel Konsistensi (0,0)", get_pixel(citra_loaded, 0, 0), (255, 0, 0))
     cek("BMP Piksel Konsistensi (2,2)", get_pixel(citra_loaded, 2, 2), (10, 20, 30))
     cek("BMP Piksel Konsistensi (3,0)", get_pixel(citra_loaded, 3, 0), (0, 255, 0))
+
+    # Lebar 5 (15 byte + 1 byte padding per baris)
+    c_rgb_5 = buat_citra_baru(5, 5, mode="RGB", pola="gradien")
+    simpan_bmp_manual(c_rgb_5, tmp_bmp_5)
+    c_loaded_5, _ = muat_bmp_manual(tmp_bmp_5)
+    cek("BMP Padding 5x5 roundtrip identik", c_loaded_5, c_rgb_5)
 finally:
-    if os.path.exists(tmp_bmp):
-        os.remove(tmp_bmp)
+    for f_tmp in (tmp_bmp, tmp_bmp_5):
+        if os.path.exists(f_tmp):
+            os.remove(f_tmp)
 
 print("\n" + "=" * 60)
 print("UJI PEMAMPATAN CITRA / IMAGE COMPRESSION (PDF hlm. 33-40)")
@@ -533,7 +547,7 @@ cek("Huffman C5 PSNR == inf", math.isinf(huff_c5["psnr"]), True)
 huff_rgb = kompresi_huffman(rgb_uji)
 cek("Huffman RGB lossless", huff_rgb["citra_hasil"].kanal, rgb_uji.kanal)
 
-c_homogen = buat_citra_baru(4, 4, mode="L", pola="kosong", nilai=42)
+c_homogen = buat_citra_gray(buat_citra_baru(4, 4, mode="L", pola="kosong", nilai=42))
 huff_hom = kompresi_huffman(c_homogen)
 cek("Huffman 1-simbol lossless", huff_hom["citra_hasil"].kanal, c_homogen.kanal)
 
