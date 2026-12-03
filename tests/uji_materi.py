@@ -12,8 +12,6 @@ from pathlib import Path
 
 # Bootstrap path agar bisa dijalankan langsung
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.utils import (Citra, buat_kosong, korelasi_kanal,
-                             buat_padding_pantul, indeks_pantul)
 from src.op_01_titik.brightness import adjust_brightness
 from src.op_01_titik.contrast import adjust_contrast
 from src.op_01_titik.negasi import negate
@@ -49,11 +47,14 @@ from src.op_07_ekstraksi_citra.baca_header_file import ekstrak_header_file
 from src.op_07_ekstraksi_citra.buat_citra_dan_bmp import (
     buat_citra_baru, simpan_bmp_manual, muat_bmp_manual
 )
-from src.op_kompresi import (hitung_rms, hitung_psnr, hitung_rasio_kompresi,
-                             bangun_pohon_huffman, bangun_tabel_kode_huffman,
-                             huffman_encode_data, huffman_decode_data,
-                             kompresi_huffman, rle_encode_data, rle_decode_data,
-                             kompresi_rle, kompresi_rle_huffman, kompresi_kuantisasi)
+from src.op_08_kompresi.huffman import (
+    hitung_rms, hitung_psnr, hitung_rasio_kompresi,
+    bangun_pohon_huffman, bangun_tabel_kode_huffman,
+    huffman_encode_data, huffman_decode_data, kompresi_huffman
+)
+from src.op_08_kompresi.rle import rle_encode_data, rle_decode_data, kompresi_rle
+from src.op_08_kompresi.rle_huffman import kompresi_rle_huffman
+from src.op_08_kompresi.kuantisasi import kompresi_kuantisasi
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -67,29 +68,7 @@ DATA_5X5 = [
     [160, 130, 100,  80,  60],
 ]
 
-def buat_citra_gray(data):
-    """Bungkus data (list 2D) menjadi Citra grayscale."""
-    h = len(data)
-    w = len(data[0])
-    return Citra(w, h, "L", [[[data[y][x] for x in range(w)] for y in range(h)]])
-
-def buat_citra_rgb(data_r, data_g, data_b):
-    h = len(data_r)
-    w = len(data_r[0])
-    return Citra(w, h, "RGB", [
-        [[data_r[y][x] for x in range(w)] for y in range(h)],
-        [[data_g[y][x] for x in range(w)] for y in range(h)],
-        [[data_b[y][x] for x in range(w)] for y in range(h)],
-    ])
-
-C5 = buat_citra_gray(DATA_5X5)
 X, Y = 2, 2  # titik uji
-
-def piksel(citra, x, y, c=0):
-    return citra.kanal[c][y][x]
-
-def kanal_float_ke_val(kanal_float, x, y):
-    return kanal_float[0][y][x]
 
 SQRT2 = math.sqrt(2.0)
 
@@ -397,9 +376,6 @@ cek("Adaptive Gaussian 3x3 C=5 matriks", adaptive_gaussian_threshold(DATA_5X5, 3
     [255,   0,   0, 255,   0],
     [255,   0,   0,   0,   0]]))
 
-# Sementara dipertahankan untuk seksi uji kompresi sebelum Task 8 migrasi
-rgb_uji = buat_citra_rgb(DATA_5X5, DATA_5X5, DATA_5X5)
-
 # Ukuran blok genap -> ValueError
 try:
     adaptive_mean_threshold(DATA_5X5, 4, 2)
@@ -538,18 +514,15 @@ bit_pdf_komp = sum(frek_pdf[k] * len(tabel_pdf[k]) for k in frek_pdf)
 cek("Huffman PDF total bit kompresi", bit_pdf_komp, 11053)
 cek("Huffman PDF rasio kompresi (3-bit)", round(hitung_rasio_kompresi(4096 * 3, bit_pdf_komp), 2), 10.05)
 
-# Roundtrip Huffman pada Citra grayscale (C5), RGB (rgb_uji), dan citra homogen 1 simbol
-huff_c5 = kompresi_huffman(C5)
-cek("Huffman C5 lossless (kanal identik)", huff_c5["citra_hasil"].kanal, C5.kanal)
+# Roundtrip Huffman pada matriks grayscale (DATA_5X5) dan citra homogen 1 simbol
+huff_c5 = kompresi_huffman(DATA_5X5)
+cek("Huffman C5 lossless (matriks identik)", huff_c5["citra_hasil"], DATA_5X5)
 cek("Huffman C5 RMS == 0", huff_c5["rms"], 0.0)
 cek("Huffman C5 PSNR == inf", math.isinf(huff_c5["psnr"]), True)
 
-huff_rgb = kompresi_huffman(rgb_uji)
-cek("Huffman RGB lossless", huff_rgb["citra_hasil"].kanal, rgb_uji.kanal)
-
-c_homogen = buat_citra_gray(buat_citra_baru(4, 4, mode="L", pola="kosong", nilai=42))
+c_homogen = buat_citra_baru(4, 4, mode="L", pola="kosong", nilai=42)
 huff_hom = kompresi_huffman(c_homogen)
-cek("Huffman 1-simbol lossless", huff_hom["citra_hasil"].kanal, c_homogen.kanal)
+cek("Huffman 1-simbol lossless", huff_hom["citra_hasil"], c_homogen)
 
 # 2. RLE — contoh matriks 4x6 PDF hlm. 38
 MATRIKS_RLE = [
@@ -558,18 +531,17 @@ MATRIKS_RLE = [
     [1, 1, 3, 3, 3, 5],
     [1, 1, 1, 1, 3, 3],
 ]
-citra_rle = buat_citra_gray(MATRIKS_RLE)
-res_rle = kompresi_rle(citra_rle)
+res_rle = kompresi_rle(MATRIKS_RLE)
 ekspektasi_rle = [(1, 1), (2, 1), (1, 5), (3, 1), (4, 4), (1, 2), (3, 3), (5, 1), (1, 4), (3, 2)]
-cek("RLE PDF pasangan", res_rle["pasangan_kanal"][0], ekspektasi_rle)
+cek("RLE PDF pasangan", res_rle["pasangan"], ekspektasi_rle)
 cek("RLE PDF jumlah nilai", res_rle["jumlah_nilai_rle"], 20)
-cek("RLE PDF lossless", res_rle["citra_hasil"].kanal, citra_rle.kanal)
+cek("RLE PDF lossless", res_rle["citra_hasil"], MATRIKS_RLE)
 
 # 3. Kombinasi RLE + Huffman
-res_rle_huff = kompresi_rle_huffman(citra_rle)
-cek("RLE + Huffman lossless (4x6)", res_rle_huff["citra_hasil"].kanal, citra_rle.kanal)
-res_rh_rgb = kompresi_rle_huffman(rgb_uji)
-cek("RLE + Huffman RGB lossless", res_rh_rgb["citra_hasil"].kanal, rgb_uji.kanal)
+res_rle_huff = kompresi_rle_huffman(MATRIKS_RLE)
+cek("RLE + Huffman lossless (4x6)", res_rle_huff["citra_hasil"], MATRIKS_RLE)
+res_rh_c5 = kompresi_rle_huffman(DATA_5X5)
+cek("RLE + Huffman DATA_5X5 lossless", res_rh_c5["citra_hasil"], DATA_5X5)
 
 # 4. Quantizing Compression — contoh matriks 5x13 PDF hlm. 38-40
 MATRIKS_QUANT = [
@@ -579,8 +551,6 @@ MATRIKS_QUANT = [
     [3, 9, 4, 7, 2, 7, 6, 2, 1, 6, 5, 3, 0],
     [2, 0, 4, 3, 8, 9, 5, 4, 7, 1, 2, 8, 3],
 ]
-# Catatan PDF hlm. 40: baris terakhir kolom terakhir di PDF tertulis 0 (typo),
-# padahal inputnya 3 yang masuk kelompok 2 ({3,4} -> 1).
 EKSPEKTASI_QUANT = [
     [0, 3, 2, 1, 3, 0, 2, 1, 3, 2, 3, 1, 2],
     [1, 3, 2, 1, 2, 2, 1, 3, 0, 3, 1, 2, 1],
@@ -588,18 +558,14 @@ EKSPEKTASI_QUANT = [
     [1, 3, 1, 2, 0, 2, 2, 0, 0, 2, 2, 1, 0],
     [0, 0, 1, 1, 3, 3, 2, 1, 2, 0, 0, 3, 1],
 ]
-citra_quant = buat_citra_gray(MATRIKS_QUANT)
-res_quant = kompresi_kuantisasi(citra_quant, jumlah_kelompok=4, bit_awal=4)
-cek("Quantizing PDF matriks 5x13", res_quant["matriks_terkuantisasi"][0], EKSPEKTASI_QUANT)
+res_quant = kompresi_kuantisasi(MATRIKS_QUANT, jumlah_kelompok=4, bit_awal=4)
+cek("Quantizing PDF matriks 5x13", res_quant["matriks_terkuantisasi"], EKSPEKTASI_QUANT)
 cek("Quantizing PDF bit awal (4-bit)", res_quant["bit_asli"], 260)
 cek("Quantizing PDF bit kompresi (2-bit)", res_quant["bit_kompresi"], 130)
 cek("Quantizing PDF rasio kompresi", res_quant["rasio"], 50.0)
 cek("Quantizing 8-bit RMS > 0", res_quant["rms"] > 0.0, True)
 cek("Quantizing 8-bit PSNR terhingga", math.isfinite(res_quant["psnr"]), True)
-
-# Uji Quantizing pada RGB
-res_quant_rgb = kompresi_kuantisasi(rgb_uji, jumlah_kelompok=4)
-cek("Quantizing RGB mode tetap RGB", res_quant_rgb["citra_hasil"].mode, "RGB")
+cek("Quantizing DATA_5X5 ukuran terjaga", (len(kompresi_kuantisasi(DATA_5X5, 4)["citra_hasil"]), len(kompresi_kuantisasi(DATA_5X5, 4)["citra_hasil"][0])), (5, 5))
 
 print("\n" + "=" * 60)
 print(f"RINGKASAN: {lulus} LULUS, {gagal} GAGAL dari {lulus+gagal} uji")
