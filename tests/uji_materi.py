@@ -28,8 +28,10 @@ from src.op_03_bingkai.deteksi_gerakan import detect_motion
 from src.op_03_bingkai.operasi_logika import (logic_and, logic_or, logic_xor, logic_sub, logic_not)
 from src.op_04_global.histogram import hitung_histogram
 from src.op_04_global.ekualisasi_histogram import histogram_equalization
-from src.op_thresholding import (histogram_analysis_threshold, otsu_threshold, adaptive_mean_threshold,
-                                       adaptive_gaussian_threshold)
+from src.op_06_thresholding.threshold_histogram import histogram_analysis_threshold
+from src.op_06_thresholding.threshold_otsu import otsu_threshold
+from src.op_06_thresholding.threshold_adaptive_mean import adaptive_mean_threshold
+from src.op_06_thresholding.threshold_adaptive_gaussian import adaptive_gaussian_threshold
 from src.op_05_bertetangga.deteksi_tepi import (
     GRADIENTS, LAPLACIANS, hitung_komponen_gradien, gabung_gradien, edge_detection
 )
@@ -338,36 +340,39 @@ def _baris255(data):
     return [list(b) for b in data]
 
 # Histogram Analysis: T = intensitas pertama dengan CDF ternormalisasi > 0.5
-# 25 piksel terurut -> piksel ke-13 = 160; piksel > T -> 255
-hasil_h, t_h = histogram_analysis_threshold(C5)
+hasil_h, t_h = histogram_analysis_threshold(DATA_5X5)
 cek("Histogram Analysis T", t_h, 160)
-cek("Histogram Analysis matriks hasil", hasil_h.kanal[0], _baris255([
+cek("Histogram Analysis matriks hasil", hasil_h, _baris255([
     [255, 255, 255, 255, 255],
     [255, 255, 255,   0,   0],
     [255,   0,   0,   0,   0],
     [255,   0,   0,   0,   0],
     [  0,   0,   0,   0,   0]]))
 
-# Otsu: minimalkan varians dalam-kelas == maksimalkan varians antar-kelas
-hasil_o, t_o = otsu_threshold(C5)
+# Otsu: maksimalkan varians antar-kelas
+hasil_o, t_o = otsu_threshold(DATA_5X5)
 cek("Otsu T (matriks 5x5)", t_o, 160)
-cek("Otsu matriks hasil", hasil_o.kanal[0], hasil_h.kanal[0])
-# Bimodal 4x4: 8 piksel = 10 dan 8 piksel = 200 -> T pertama yang memisahkan = 10
-bimodal = Citra(4, 4, "L", [[[10] * 4, [10] * 4, [200] * 4, [200] * 4]])
+cek("Otsu matriks hasil", hasil_o, hasil_h)
+
+bimodal = [[10] * 4, [10] * 4, [200] * 4, [200] * 4]
 hasil_b, t_b = otsu_threshold(bimodal)
 cek("Otsu bimodal T", t_b, 10)
-cek("Otsu bimodal baris atas -> 0", hasil_b.kanal[0][0], [0, 0, 0, 0])
-cek("Otsu bimodal baris bawah -> 255", hasil_b.kanal[0][3], [255, 255, 255, 255])
+cek("Otsu bimodal baris atas -> 0", hasil_b[0], [0, 0, 0, 0])
+cek("Otsu bimodal baris bawah -> 255", hasil_b[3], [255, 255, 255, 255])
+
+# Citra seragam pada Otsu tetap aman tanpa crash
+hasil_seragam, t_seragam = otsu_threshold([[100, 100], [100, 100]])
+cek("Otsu citra seragam aman", (hasil_seragam, t_seragam), ([[0, 0], [0, 0]], 100))
 
 # Adaptive Mean 3x3 (padding pantul), C=0 dan C=5
-cek("Adaptive Mean 3x3 C=0 matriks", adaptive_mean_threshold(C5, 3, 0).kanal[0], _baris255([
+cek("Adaptive Mean 3x3 C=0 matriks", adaptive_mean_threshold(DATA_5X5, 3, 0), _baris255([
     [255, 255, 255, 255, 255],
     [255,   0,   0,   0,   0],
     [255,   0, 255, 255,   0],
     [255,   0,   0, 255,   0],
     [255,   0,   0,   0,   0]]))
-cek("Adaptive Mean 3x3 C=0 piksel(2,2)=160 > 1380/9=153.3", piksel(adaptive_mean_threshold(C5, 3, 0), 2, 2), 255)
-cek("Adaptive Mean 3x3 C=5 matriks", adaptive_mean_threshold(C5, 3, 5).kanal[0], _baris255([
+cek("Adaptive Mean 3x3 C=0 piksel(2,2)=160 > 1380/9=153.3", adaptive_mean_threshold(DATA_5X5, 3, 0)[2][2], 255)
+cek("Adaptive Mean 3x3 C=5 matriks", adaptive_mean_threshold(DATA_5X5, 3, 5), _baris255([
     [255, 255, 255, 255, 255],
     [255, 255, 255,   0,   0],
     [255,   0, 255, 255,   0],
@@ -375,27 +380,34 @@ cek("Adaptive Mean 3x3 C=5 matriks", adaptive_mean_threshold(C5, 3, 5).kanal[0],
     [255,   0,   0,   0,   0]]))
 
 # Adaptive Gaussian 3x3 (sigma = 0.8), C=0 dan C=5
-cek("Adaptive Gaussian 3x3 C=0 matriks", adaptive_gaussian_threshold(C5, 3, 0).kanal[0], _baris255([
+cek("Adaptive Gaussian 3x3 C=0 matriks", adaptive_gaussian_threshold(DATA_5X5, 3, 0), _baris255([
     [255, 255, 255, 255, 255],
     [255,   0,   0,   0,   0],
     [  0,   0, 255, 255,   0],
     [255,   0,   0, 255,   0],
     [255,   0,   0,   0,   0]]))
-cek("Adaptive Gaussian 3x3 C=5 matriks", adaptive_gaussian_threshold(C5, 3, 5).kanal[0], _baris255([
+cek("Adaptive Gaussian 3x3 C=5 matriks", adaptive_gaussian_threshold(DATA_5X5, 3, 5), _baris255([
     [255, 255, 255, 255, 255],
     [255, 255, 255,   0,   0],
     [255,   0, 255, 255,   0],
     [255,   0,   0, 255,   0],
     [255,   0,   0,   0,   0]]))
 
-# Citra RGB -> hasil grayscale (mode "L"); ukuran blok genap -> ValueError
+# Sementara dipertahankan untuk seksi uji kompresi sebelum Task 8 migrasi
 rgb_uji = buat_citra_rgb(DATA_5X5, DATA_5X5, DATA_5X5)
-cek("Thresholding RGB -> mode L", otsu_threshold(rgb_uji)[0].mode, "L")
+
+# Ukuran blok genap -> ValueError
 try:
-    adaptive_mean_threshold(C5, 4, 2)
-    cek("Blok genap ditolak", False, True)
+    adaptive_mean_threshold(DATA_5X5, 4, 2)
+    cek("Blok genap ditolak (Adaptive Mean)", False, True)
 except ValueError:
-    cek("Blok genap ditolak", True, True)
+    cek("Blok genap ditolak (Adaptive Mean)", True, True)
+
+try:
+    adaptive_gaussian_threshold(DATA_5X5, 4, 2)
+    cek("Blok genap ditolak (Adaptive Gaussian)", False, True)
+except ValueError:
+    cek("Blok genap ditolak (Adaptive Gaussian)", True, True)
 
 print("\n=" * 3)
 print("UJI OPERASI BINGKAI & LOGIKA (tabel kebenaran PDF hlm. 22)")
