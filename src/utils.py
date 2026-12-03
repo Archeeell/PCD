@@ -233,14 +233,18 @@ def get_available_images():
     return [f for f in os.listdir(IMG_DIR) if f.lower().endswith(valid_exts)]
 
 
-def load_image(filepath):
+def load_image(filepath, mode=None):
     """
     Memuat gambar dari path dan mengembalikannya sebagai Citra.
-    Mode selain L/RGB dikonversi ke RGB.
+    Jika mode diberikan ('L' atau 'RGB'), citra dikonversi ke mode tersebut.
+    Jika mode=None, mode selain L/RGB dikonversi ke RGB.
     Piksel dibaca sekali saja dengan getpixel; semua proses pakai list.
     """
     img = Image.open(filepath)
-    if img.mode not in ('L', 'RGB'):
+    if mode is not None:
+        if img.mode != mode:
+            img = img.convert(mode)
+    elif img.mode not in ('L', 'RGB'):
         img = img.convert('RGB')
     return dari_pil(img)
 
@@ -254,7 +258,7 @@ def simpan_pil(citra, path):
 # run_standalone
 # ---------------------------------------------------------------------------
 
-def run_standalone(operation):
+def run_standalone(operation, mode=None):
     """Pilih citra, lalu jalankan satu modul operasi tanpa src/main.py."""
     images = get_available_images()
     if not images:
@@ -268,7 +272,7 @@ def run_standalone(operation):
         print("Operasi dibatalkan.")
         return
     path   = os.path.join(IMG_DIR, images[choice - 1])
-    citra  = load_image(path)
+    citra  = load_image(path, mode=mode)
     saluran = "Grayscale" if citra.mode == "L" else "RGB"
     print(f"\nMemuat: {path} | Resolusi: {citra.lebar}x{citra.tinggi} | Saluran: {saluran}")
     operation(citra)

@@ -630,6 +630,22 @@ cek("Perbandingan thresholding jumlah metode", len(ringkasan_thr), 5)
 cek("Perbandingan thresholding total piksel = 65",
     ringkasan_thr[0]["jumlah_0"] + ringkasan_thr[0]["jumlah_255"], 65)
 
+# Uji ekspor paket src dan load_image(..., mode=...)
+import src as _src_pkg
+cek("Ekspor paket src.__all__ lengkap (>= 40)", len(_src_pkg.__all__) >= 40, True)
+
+import tempfile
+from src.utils import simpan_pil, load_image as _load_image_uji
+with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as _tf:
+    _tmp_png = _tf.name
+try:
+    simpan_pil(rgb_satu, _tmp_png)
+    cek("load_image mode='L'", _load_image_uji(_tmp_png, mode="L").mode, "L")
+    cek("load_image mode='RGB'", _load_image_uji(_tmp_png, mode="RGB").mode, "RGB")
+finally:
+    if os.path.exists(_tmp_png):
+        os.remove(_tmp_png)
+
 print("\n" + "=" * 60)
 print(f"RINGKASAN: {lulus} LULUS, {gagal} GAGAL dari {lulus+gagal} uji")
 print("=" * 60)
