@@ -14,8 +14,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.utils import (Citra, buat_kosong, korelasi_kanal,
                              buat_padding_pantul, indeks_pantul)
-from src.op_titik import (adjust_brightness, adjust_contrast,
-                                negate, apply_threshold, convert_color)
+from src.op_01_titik.brightness import adjust_brightness
+from src.op_01_titik.contrast import adjust_contrast
+from src.op_01_titik.negasi import negate
+from src.op_01_titik.konversi_grayscale import rgb_ke_grayscale, grayscale_ke_rgb
+from src.op_01_titik.thresholding_tunggal import apply_threshold
 from src.op_geometri import (flip_horizontal, flip_vertical, flip_combined,
                                    rotate_90_cw, rotate_180_cw, crop_image, scale_image)
 from src.op_bingkai import (blend_images, detect_motion,
@@ -320,36 +323,38 @@ print("UJI OPERASI TITIK")
 print("=" * 60)
 
 # Brightness +50
-c1 = Citra(1, 1, "L", [[[200]]])
-b = adjust_brightness(c1, 50)
-cek("Brightness +50 (200->250)", b.kanal[0][0][0], 250)
+b = adjust_brightness([[200]], 50)
+cek("Brightness +50 (200->250)", b[0][0], 250)
 
-b_over = adjust_brightness(c1, 100)
-cek("Brightness +100 (200->255 clamp)", b_over.kanal[0][0][0], 255)
+b_over = adjust_brightness([[200]], 100)
+cek("Brightness +100 (200->255 clamp)", b_over[0][0], 255)
 
-c0 = Citra(1, 1, "L", [[[10]]])
-b_neg = adjust_brightness(c0, -50)
-cek("Brightness -50 (10->0 clamp)", b_neg.kanal[0][0][0], 0)
+b_neg = adjust_brightness([[10]], -50)
+cek("Brightness -50 (10->0 clamp)", b_neg[0][0], 0)
 
 # Negation
-neg = negate(Citra(1, 1, "L", [[[100]]]))
-cek("Negate 100->155", neg.kanal[0][0][0], 155)
-neg0 = negate(Citra(1, 1, "L", [[[0]]]))
-cek("Negate 0->255", neg0.kanal[0][0][0], 255)
-neg255 = negate(Citra(1, 1, "L", [[[255]]]))
-cek("Negate 255->0", neg255.kanal[0][0][0], 0)
+neg = negate([[100]])
+cek("Negate 100->155", neg[0][0], 155)
+neg0 = negate([[0]])
+cek("Negate 0->255", neg0[0][0], 255)
+neg255 = negate([[255]])
+cek("Negate 255->0", neg255[0][0], 0)
 
 # Contrast factor=2.0, pivot=128: Ko = 2*(Ki-128)+128
-c_cont = Citra(1, 1, "L", [[[160]]])
-cont = adjust_contrast(c_cont, 2.0)
-cek("Contrast 2x (160->192 truncation)", cont.kanal[0][0][0], 192)
+cont = adjust_contrast([[160]], 2.0)
+cek("Contrast 2x (160->192 truncation)", cont[0][0], 192)
+
+# Konversi RGB <-> Grayscale
+gray_from_rgb = rgb_ke_grayscale([[(100, 150, 200)]])
+cek("RGB->Grayscale (100,150,200)->140", gray_from_rgb[0][0], 140)
+rgb_from_gray = grayscale_ke_rgb([[140]])
+cek("Grayscale->RGB 140->(140,140,140)", rgb_from_gray[0][0], (140, 140, 140))
 
 # Threshold
-c_thr = Citra(1, 1, "L", [[[128]]])
-thr_on = apply_threshold(c_thr, 128)
-cek("Threshold >=128 -> 255", thr_on.kanal[0][0][0], 255)
-thr_off = apply_threshold(Citra(1, 1, "L", [[[127]]]), 128)
-cek("Threshold <128 -> 0", thr_off.kanal[0][0][0], 0)
+thr_on = apply_threshold([[128]], 128)
+cek("Threshold >=128 -> 255", thr_on[0][0], 255)
+thr_off = apply_threshold([[127]], 128)
+cek("Threshold <128 -> 0", thr_off[0][0], 0)
 
 print("\n" + "=" * 60)
 print("UJI THRESHOLDING (PPT Thresholding)")
