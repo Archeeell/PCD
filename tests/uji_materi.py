@@ -128,13 +128,26 @@ cek("Midpoint 3x3 (2,2)", mid_c[Y][X], 160)
 gauss_c = gaussian_filter(DATA_5X5, 3, 1.0)
 cek("Gaussian 3x3 (2,2) pada rentang valid", 140 <= gauss_c[Y][X] <= 170, True)
 
-# Validasi ukuran jendela genap ditolak ValueError
-for nama_fn, fn in [("Mean", mean_filter), ("Median", noise_median_filter), ("Midpoint", midpoint_filter)]:
+# Validasi ukuran jendela tidak valid (< 3 atau genap) ditolak ValueError
+for nama_fn, fn in [("Mean", mean_filter), ("Median", noise_median_filter),
+                     ("Midpoint", midpoint_filter), ("Gaussian", gaussian_filter)]:
+    for bad_w in (1, 4):
+        try:
+            fn(DATA_5X5, bad_w)
+            cek(f"{nama_fn} jendela={bad_w} ditolak", False, True)
+        except ValueError:
+            cek(f"{nama_fn} jendela={bad_w} ditolak", True, True)
+
+for nama_op, fn_call in [
+    ("Smoothing neighborhood=4", lambda: smoothing(DATA_5X5, 4)),
+    ("Sharpening neighborhood=4", lambda: sharpening(DATA_5X5, 1.0, 4)),
+    ("Deteksi Tepi combo=9", lambda: edge_detection(DATA_5X5, "Sobel", 9)),
+]:
     try:
-        fn(DATA_5X5, 4)
-        cek(f"{nama_fn} jendela genap ditolak", False, True)
+        fn_call()
+        cek(f"{nama_op} ditolak", False, True)
     except ValueError:
-        cek(f"{nama_fn} jendela genap ditolak", True, True)
+        cek(f"{nama_op} ditolak", True, True)
 
 print("\n--- Emboss ---")
 # Emboss beta=2 kiri, respons mentah di (2,2) -> 0
@@ -488,6 +501,65 @@ try:
     simpan_bmp_manual(c_rgb_5, tmp_bmp_5)
     c_loaded_5, _ = muat_bmp_manual(tmp_bmp_5)
     cek("BMP Padding 5x5 roundtrip identik", c_loaded_5, c_rgb_5)
+
+    # Uji BMP 8-bit dengan palette (biSize=108 / V4) dan lebar 5 (padding 3 byte/baris)
+    import struct
+    tmp_bmp8 = os.path.join(tempfile.gettempdir(), "test_manual_pcd_8bit.bmp")
+    tmp_bmp_rle = os.path.join(tempfile.gettempdir(), "test_manual_pcd_rle.bmp")
+    tmp_jpg_bad = os.path.join(tempfile.gettempdir(), "test_bad_pcd.jpg")
+    try:
+        dib_size = 108
+        pal_offset = 14 + dib_size
+        pix_offset = pal_offset + 256 * 4
+        # 5x5 -> 5 byte + 3 byte padding = 8 byte/baris -> 40 byte piksel
+        bmp8_data = bytearray()
+        for y_rev in range(4, -1, -1):
+            for x_col in range(5):
+                bmp8_data.append((y_rev * 5 + x_col) % 2)
+            bmp8_data.extend(b"\x00\x00\x00")
+        file_hdr8 = struct.pack("<2sIHHI", b"BM", pix_offset + len(bmp8_data), 0, 0, pix_offset)
+        dib_hdr8 = struct.pack("<IiiHHIIIIII", dib_size, 5, 5, 1, 8, 0, len(bmp8_data), 2835, 2835, 256, 0)
+        dib_hdr8 = dib_hdr8 + b"\x00" * (dib_size - len(dib_hdr8))
+        pal_bytes = bytearray()
+        # Indeks 0 -> biru (0,0,255), indeks 1 -> merah (255,0,0) dalam urutan BGRA
+        pal_bytes.extend(bytes([255, 0, 0, 0]))
+        pal_bytes.extend(bytes([0, 0, 255, 0]))
+        for _ in range(254):
+            pal_bytes.extend(b"\x00\x00\x00\x00")
+        with open(tmp_bmp8, "wb") as f:
+            f.write(file_hdr8 + dib_hdr8 + pal_bytes + bmp8_data)
+
+        c8, m8 = muat_bmp_manual(tmp_bmp8)
+        cek("BMP 8-bit palette bit_depth", m8["bit_depth"], 8)
+        cek("BMP 8-bit palette (0,0) biru", c8[0][0], (0, 0, 255))
+        cek("BMP 8-bit palette (1,0) merah", c8[0][1], (255, 0, 0))
+        cek("BMP 8-bit palette (4,4) biru", c8[4][4], (0, 0, 255))
+
+        # Uji BMP terkompresi (kompresi=1 / RLE8) ditolak NotImplementedError
+        rle_dib = struct.pack("<IiiHHIIIIII", 40, 2, 2, 1, 8, 1, 4, 2835, 2835, 0, 0)
+        rle_file = struct.pack("<2sIHHI", b"BM", 58, 0, 0, 54)
+        with open(tmp_bmp_rle, "wb") as f:
+            f.write(rle_file + rle_dib + b"\x00\x00\x00\x00")
+        try:
+            muat_bmp_manual(tmp_bmp_rle)
+            cek("BMP kompresi != 0 ditolak", False, True)
+        except NotImplementedError:
+            cek("BMP kompresi != 0 ditolak", True, True)
+
+        # Uji ekstrak_header_file pada JPEG asli + JPEG corrupt (pj_data=0)
+        jpg_asli = Path(__file__).resolve().parent.parent / "img" / "citra_input_gray.jpg"
+        if jpg_asli.is_file():
+            meta_jpg = ekstrak_header_file(str(jpg_asli))
+            cek("Header Reader JPEG resolusi", meta_jpg["resolusi"], (100, 100))
+
+        with open(tmp_jpg_bad, "wb") as f:
+            f.write(b"\xff\xd8\xff\xe0\x00\x00\xff\xd9")
+        meta_bad = ekstrak_header_file(tmp_jpg_bad)
+        cek("Header Reader JPEG corrupt tidak hang", meta_bad["tipe_file"], "JPEG Image (JPG/JPEG)")
+    finally:
+        for f_tmp2 in (tmp_bmp8, tmp_bmp_rle, tmp_jpg_bad):
+            if os.path.exists(f_tmp2):
+                os.remove(f_tmp2)
 finally:
     for f_tmp in (tmp_bmp, tmp_bmp_5):
         if os.path.exists(f_tmp):

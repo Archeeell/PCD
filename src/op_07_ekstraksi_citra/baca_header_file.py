@@ -74,6 +74,13 @@ def ekstrak_header_file(filepath):
                 if len(marker) < 2 or marker[0] != 0xFF:
                     break
                 m_type = marker[1]
+                while m_type == 0xFF:
+                    nxt = f.read(1)
+                    if not nxt:
+                        break
+                    m_type = nxt[0]
+                if m_type in (0x00, 0x01) or (0xD0 <= m_type <= 0xD7):
+                    continue
                 if m_type in (0xC0, 0xC1, 0xC2, 0xC3):
                     f.read(2)  # panjang segmen
                     _, h, w, ch = struct.unpack(">BHHB", f.read(6))
@@ -86,6 +93,8 @@ def ekstrak_header_file(filepath):
                     if len(pj_raw) < 2:
                         break
                     pj_data = struct.unpack(">H", pj_raw)[0]
+                    if pj_data < 2:
+                        break
                     f.seek(pj_data - 2, os.SEEK_CUR)
 
         return {

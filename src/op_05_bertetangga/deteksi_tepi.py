@@ -111,6 +111,8 @@ def gabung_gradien(gx, gy, method=4):
     Menggabungkan dua matriks gradien float gx dan gy:
     method 1=|K1|+|K2|, 2=max(|K1|,|K2|), 3=(|K1|+|K2|)/2, 4=sqrt(K1^2+K2^2).
     """
+    if method not in (1, 2, 3, 4):
+        raise ValueError("Metode kombinasi gradien harus 1, 2, 3, atau 4.")
     if not gx or not gx[0]:
         return []
     tinggi = len(gx)

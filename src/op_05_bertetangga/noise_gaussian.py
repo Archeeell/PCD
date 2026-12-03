@@ -25,8 +25,8 @@ def _indeks_pantul(i, n):
 
 def gaussian_kernel(size=3, sigma=1.0):
     """Membentuk mask Gaussian berukuran size x size yang ternormalisasi (total=1)."""
-    if size < 1 or size % 2 == 0:
-        raise ValueError("Ukuran mask harus bilangan ganjil positif.")
+    if size < 3 or size % 2 == 0:
+        raise ValueError("Ukuran mask harus bilangan ganjil >= 3.")
     if sigma <= 0:
         raise ValueError("Sigma harus lebih besar dari nol.")
 

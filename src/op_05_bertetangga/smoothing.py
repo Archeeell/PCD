@@ -30,6 +30,9 @@ def smoothing(matriks, neighborhood=3):
     - neighborhood=3  : mask 3x3 (9 titik)
     - neighborhood=25 : mask 5x5 (25 titik)
     """
+    if neighborhood not in (3, 5, 25):
+        raise ValueError("Pilihan neighborhood smoothing harus 3, 5, atau 25.")
+
     if not matriks or not matriks[0]:
         return []
 

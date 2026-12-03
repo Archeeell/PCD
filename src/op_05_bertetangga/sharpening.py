@@ -31,6 +31,9 @@ def sharpening(matriks, alpha=1.0, neighborhood=5):
     """
     Menajamkan tepi objek pada citra menggunakan mask 5 titik atau 9 titik.
     """
+    if neighborhood not in (5, 9):
+        raise ValueError("Pilihan neighborhood sharpening harus 5 atau 9.")
+
     if not matriks or not matriks[0]:
         return []
 

@@ -148,10 +148,13 @@ def muat_bmp_manual(filepath):
             raise ValueError(f"File bukan format BMP valid: {filepath}")
 
         _, _, _, offset = struct.unpack("<IHHI", head[2:14])
+        bi_size = struct.unpack("<I", head[14:18])[0]
         lebar, tinggi_raw, _, bpp, kompresi, _ = struct.unpack("<iiHHII", head[18:38])
         tinggi = abs(tinggi_raw)
         is_top_down = tinggi_raw < 0
 
+        if kompresi != 0:
+            raise NotImplementedError(f"Hanya BMP tidak terkompresi (BI_RGB=0) yang didukung (ditemukan: {kompresi}).")
         if bpp not in (24, 8):
             raise NotImplementedError(f"Hanya BMP 24-bit dan 8-bit yang didukung (ditemukan: {bpp}-bit).")
 
@@ -184,11 +187,12 @@ def muat_bmp_manual(filepath):
                     citra[y][x] = (r, g, b)
             return citra, metadata
 
-        # 8-bit BMP
+        # 8-bit BMP (tabel warna dimulai tepat setelah File Header 14 byte + DIB header bi_size)
+        pal_start = 14 + bi_size
         palette = None
-        if offset > 54:
-            f.seek(54)
-            num_colors = min(256, (offset - 54) // 4)
+        if offset > pal_start:
+            f.seek(pal_start)
+            num_colors = min(256, (offset - pal_start) // 4)
             raw_pal = f.read(num_colors * 4)
             palette = [(raw_pal[i * 4 + 2], raw_pal[i * 4 + 1], raw_pal[i * 4]) for i in range(num_colors)]
 

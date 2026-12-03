@@ -22,8 +22,8 @@ def _indeks_pantul(i, n):
 
 def midpoint_filter(matriks, window=3):
     """Menghitung filter mid-point lokal (max + min) / 2 ukuran window x window."""
-    if window < 1 or window % 2 == 0:
-        raise ValueError("Ukuran jendela harus bilangan ganjil positif.")
+    if window < 3 or window % 2 == 0:
+        raise ValueError("Ukuran jendela harus bilangan ganjil >= 3.")
     if not matriks or not matriks[0]:
         return []
 
