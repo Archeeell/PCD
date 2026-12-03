@@ -23,8 +23,9 @@ from src.op_02_geometri.flipping import flip_horizontal, flip_vertical, flip_com
 from src.op_02_geometri.rotating import rotate_90_cw, rotate_180_cw, rotate_free
 from src.op_02_geometri.cropping import crop_image
 from src.op_02_geometri.scaling import scale_image
-from src.op_bingkai import (blend_images, detect_motion,
-                                  logic_and, logic_or, logic_xor, logic_sub, logic_not)
+from src.op_03_bingkai.blending import blend_images
+from src.op_03_bingkai.deteksi_gerakan import detect_motion
+from src.op_03_bingkai.operasi_logika import (logic_and, logic_or, logic_xor, logic_sub, logic_not)
 from src.op_global import histogram_equalization
 from src.op_thresholding import (histogram_analysis_threshold, otsu_threshold, adaptive_mean_threshold,
                                        adaptive_gaussian_threshold)
@@ -436,39 +437,45 @@ except ValueError:
     cek("Blok genap ditolak", True, True)
 
 print("\n=" * 3)
-print("UJI OPERASI LOGIKA (tabel kebenaran PDF hlm. 22)")
+print("UJI OPERASI BINGKAI & LOGIKA (tabel kebenaran PDF hlm. 22)")
 print("=" * 60)
-# Uji dengan nilai tunggal: 255 = biner 1, 0 = biner 0
-def citra_1x1(val):
-    return Citra(1, 1, "L", [[[val]]])
+
+# Blending & Deteksi Gerakan (termasuk ukuran berbeda)
+bl = blend_images([[100, 200], [50, 150]], [[200, 100]], wa=0.4, wb=0.6)
+cek("Blending ukuran beda -> (1x2)", (len(bl), len(bl[0])), (1, 2))
+cek("Blending (0.4*100 + 0.6*200 = 160)", bl[0][0], 160)
+
+mot = detect_motion([[100, 200]], [[150, 120]])
+cek("Deteksi gerakan |100-150|=50", mot[0][0], 50)
+cek("Deteksi gerakan |200-120|=80", mot[0][1], 80)
 
 # AND
-cek("AND 255,255->255", piksel(logic_and(citra_1x1(255), citra_1x1(255)), 0, 0), 255)
-cek("AND 255,0->0",     piksel(logic_and(citra_1x1(255), citra_1x1(0)),   0, 0), 0)
-cek("AND 0,255->0",     piksel(logic_and(citra_1x1(0),   citra_1x1(255)), 0, 0), 0)
-cek("AND 0,0->0",       piksel(logic_and(citra_1x1(0),   citra_1x1(0)),   0, 0), 0)
+cek("AND 255,255->255", logic_and([[255]], [[255]])[0][0], 255)
+cek("AND 255,0->0",     logic_and([[255]], [[0]])[0][0], 0)
+cek("AND 0,255->0",     logic_and([[0]], [[255]])[0][0], 0)
+cek("AND 0,0->0",       logic_and([[0]], [[0]])[0][0], 0)
 
 # OR
-cek("OR 255,255->255", piksel(logic_or(citra_1x1(255), citra_1x1(255)), 0, 0), 255)
-cek("OR 255,0->255",   piksel(logic_or(citra_1x1(255), citra_1x1(0)),   0, 0), 255)
-cek("OR 0,255->255",   piksel(logic_or(citra_1x1(0),   citra_1x1(255)), 0, 0), 255)
-cek("OR 0,0->0",       piksel(logic_or(citra_1x1(0),   citra_1x1(0)),   0, 0), 0)
+cek("OR 255,255->255", logic_or([[255]], [[255]])[0][0], 255)
+cek("OR 255,0->255",   logic_or([[255]], [[0]])[0][0], 255)
+cek("OR 0,255->255",   logic_or([[0]], [[255]])[0][0], 255)
+cek("OR 0,0->0",       logic_or([[0]], [[0]])[0][0], 0)
 
 # XOR
-cek("XOR 255,255->0",  piksel(logic_xor(citra_1x1(255), citra_1x1(255)), 0, 0), 0)
-cek("XOR 255,0->255",  piksel(logic_xor(citra_1x1(255), citra_1x1(0)),   0, 0), 255)
-cek("XOR 0,255->255",  piksel(logic_xor(citra_1x1(0),   citra_1x1(255)), 0, 0), 255)
-cek("XOR 0,0->0",      piksel(logic_xor(citra_1x1(0),   citra_1x1(0)),   0, 0), 0)
+cek("XOR 255,255->0",  logic_xor([[255]], [[255]])[0][0], 0)
+cek("XOR 255,0->255",  logic_xor([[255]], [[0]])[0][0], 255)
+cek("XOR 0,255->255",  logic_xor([[0]], [[255]])[0][0], 255)
+cek("XOR 0,0->0",      logic_xor([[0]], [[0]])[0][0], 0)
 
 # SUB
-cek("SUB 255,255->0",  piksel(logic_sub(citra_1x1(255), citra_1x1(255)), 0, 0), 0)
-cek("SUB 255,0->255",  piksel(logic_sub(citra_1x1(255), citra_1x1(0)),   0, 0), 255)
-cek("SUB 0,255->0",    piksel(logic_sub(citra_1x1(0),   citra_1x1(255)), 0, 0), 0)
-cek("SUB 0,0->0",      piksel(logic_sub(citra_1x1(0),   citra_1x1(0)),   0, 0), 0)
+cek("SUB 255,255->0",  logic_sub([[255]], [[255]])[0][0], 0)
+cek("SUB 255,0->255",  logic_sub([[255]], [[0]])[0][0], 255)
+cek("SUB 0,255->0",    logic_sub([[0]], [[255]])[0][0], 0)
+cek("SUB 0,0->0",      logic_sub([[0]], [[0]])[0][0], 0)
 
 # NOT
-cek("NOT 255->0",   piksel(logic_not(citra_1x1(255)), 0, 0), 0)
-cek("NOT 0->255",   piksel(logic_not(citra_1x1(0)),   0, 0), 255)
+cek("NOT 255->0",   logic_not([[255]])[0][0], 0)
+cek("NOT 0->255",   logic_not([[0]])[0][0], 255)
 
 print("\n=" * 3)
 print("UJI PEMBUATAN, KARAKTERISTIK & EKSTRAKSI CITRA")
