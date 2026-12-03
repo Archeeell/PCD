@@ -26,7 +26,8 @@ from src.op_02_geometri.scaling import scale_image
 from src.op_03_bingkai.blending import blend_images
 from src.op_03_bingkai.deteksi_gerakan import detect_motion
 from src.op_03_bingkai.operasi_logika import (logic_and, logic_or, logic_xor, logic_sub, logic_not)
-from src.op_global import histogram_equalization
+from src.op_04_global.histogram import hitung_histogram
+from src.op_04_global.ekualisasi_histogram import histogram_equalization
 from src.op_thresholding import (histogram_analysis_threshold, otsu_threshold, adaptive_mean_threshold,
                                        adaptive_gaussian_threshold)
 from src.op_neighborhood import (smoothing, sharpening, edge_detection,
@@ -250,24 +251,16 @@ print("=" * 60)
 # max_level=6
 # Ekspektasi PDF: 2 5 4 1 4 6 5 4 1 0 4 2
 data_eq = [[2, 4, 3, 1, 3, 6, 4, 3, 1, 0, 3, 2]]
-citra_eq = Citra(12, 1, "L", [data_eq])
-hasil_eq = histogram_equalization(citra_eq, max_level=6)
-hasil_eq_row = hasil_eq.kanal[0][0]
+hist_eq = hitung_histogram(data_eq, max_level=6)
+cek("Histogram data 1x12", hist_eq, [1, 2, 2, 4, 2, 0, 1])
+
+hasil_eq_row = histogram_equalization(data_eq, max_level=6)[0]
 ekspektasi = [2, 5, 4, 1, 4, 6, 5, 4, 1, 0, 4, 2]
-# Catatan: formula PDF teks (2^k-1 * round) menghasilkan hasil berbeda;
-# implementasi menggunakan floor(Ci * max_level / N + 1e-9) sesuai kode asli.
-cek("Ekualisasi [0]", hasil_eq_row[0],  ekspektasi[0])
-cek("Ekualisasi [1]", hasil_eq_row[1],  ekspektasi[1])
-cek("Ekualisasi [2]", hasil_eq_row[2],  ekspektasi[2])
-cek("Ekualisasi [3]", hasil_eq_row[3],  ekspektasi[3])
-cek("Ekualisasi [4]", hasil_eq_row[4],  ekspektasi[4])
-cek("Ekualisasi [5]", hasil_eq_row[5],  ekspektasi[5])
-cek("Ekualisasi [6]", hasil_eq_row[6],  ekspektasi[6])
-cek("Ekualisasi [7]", hasil_eq_row[7],  ekspektasi[7])
-cek("Ekualisasi [8]", hasil_eq_row[8],  ekspektasi[8])
-cek("Ekualisasi [9]", hasil_eq_row[9],  ekspektasi[9])
-cek("Ekualisasi [10]", hasil_eq_row[10], ekspektasi[10])
-cek("Ekualisasi [11]", hasil_eq_row[11], ekspektasi[11])
+for idx in range(12):
+    cek(f"Ekualisasi [{idx}]", hasil_eq_row[idx], ekspektasi[idx])
+
+cek("Ekualisasi citra konstan aman", histogram_equalization([[5, 5], [5, 5]]), [[255, 255], [255, 255]])
+cek("Ekualisasi citra kosong aman", histogram_equalization([]), [])
 
 print("\n=" * 3)
 print("UJI GEOMETRI (matriks kecil 3x2)")

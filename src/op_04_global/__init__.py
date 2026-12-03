@@ -1,0 +1,1 @@
+"""Operasi Global — Modul Mandiri."""
