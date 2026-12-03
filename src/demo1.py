@@ -81,8 +81,23 @@ def bagi_diagonal_kuning_biru(area_kuning, warna_biru):
     return hasil
 
 
+def amplop(area_kuning, warna_biru):
+    """
+    Membentuk pola amplop terbalik pada area_kuning:
+    - Segitiga bawah (alas di bawah, puncak di tengah atas) diubah menjadi warna_biru.
+    - Sisanya tetap mengikuti warna asli area_kuning.
+    """
+    hasil = salin(area_kuning)
+    w, h = hasil.lebar, hasil.tinggi
+    for y in range(h):
+        for x in range(w):
+            if y * w > x * h and y * w > (w - x) * h:
+                set_pixel(hasil, x, y, warna_biru)
+    return hasil
+
+
 def main():
-    input_path = os.path.join(IMG_DIR, "6091159496236405675.jpg")
+    input_path = os.path.join(IMG_DIR, "Test.jpg")
     output_dir = os.path.join(PROJECT_DIR, "output")
     os.makedirs(output_dir, exist_ok=True)
 
@@ -118,6 +133,13 @@ def main():
     out_akhir = os.path.join(output_dir, "hasil_akhir_gabungan.png")
     simpan_pil(hasil_akhir, out_akhir)
     print(f"Hasil akhir (+ kuning-biru diagonal): {hasil_akhir.lebar}x{hasil_akhir.tinggi} ({hasil_akhir.mode}) -> {out_akhir}")
+
+    # 6b. Output terpisah untuk pola amplop terbalik
+    area_amplop = amplop(area_kuning, warna_biru_asli)
+    hasil_amplop = gabung_vertikal(hasil_gabungan, area_amplop)
+    out_amplop = os.path.join(output_dir, "hasil_amplop.png")
+    simpan_pil(hasil_amplop, out_amplop)
+    print(f"Hasil amplop terbalik: {hasil_amplop.lebar}x{hasil_amplop.tinggi} ({hasil_amplop.mode}) -> {out_amplop}")
 
     # 7. Simpan ringkasan visual perbandingan (hanya Citra Asli dan Gabungan + Kuning-Biru)
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
