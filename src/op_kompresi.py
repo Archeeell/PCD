@@ -12,16 +12,20 @@ Mencakup materi Pengolahan Citra Digital (Idhawati Hestiningsih):
 
 import heapq
 import math
+import os
+import struct
 
 if __package__ in (None, ""):
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from src.utils import (Citra, buat_kosong, klem,
+    from src.utils import (PROJECT_DIR, Citra, buat_kosong, klem,
+                           load_image, simpan_pil,
                            display_comparison, prompt_int, run_standalone)
     from src.op_titik import convert_color
 else:
-    from .utils import (Citra, buat_kosong, klem,
+    from .utils import (PROJECT_DIR, Citra, buat_kosong, klem,
+                        load_image, simpan_pil,
                         display_comparison, prompt_int, run_standalone)
     from .op_titik import convert_color
 
@@ -559,6 +563,193 @@ def kompresi_kuantisasi(citra, jumlah_kelompok=4, bit_awal=8):
 
 
 # ---------------------------------------------------------------------------
+# Serialisasi File Biner (.bin) untuk Pipeline .bmp -> .bin -> .bmp
+# ---------------------------------------------------------------------------
+
+_MAGIC_BIN = b"PCD1"
+
+
+def _pack_bitstream(bitstring):
+    """Kemas string bit ('0'/'1') menjadi bytes (8 bit per byte) beserta panjang bit asli."""
+    bit_len = len(bitstring)
+    if bit_len == 0:
+        return b"", 0
+    pad = (-bit_len) % 8
+    padded = bitstring + ("0" * pad)
+    byte_len = len(padded) // 8
+    packed = int(padded, 2).to_bytes(byte_len, "big")
+    return packed, bit_len
+
+
+def _unpack_bitstream(data, bit_len):
+    """Bongkar bytes menjadi string bit ('0'/'1') sepanjang bit_len."""
+    if bit_len == 0 or not data:
+        return ""
+    bits = "".join(f"{b:08b}" for b in data)
+    return bits[:bit_len]
+
+
+def _identifikasi_metode(hasil):
+    """Petakan hasil kompresi dict ke ID metode biner (1..4)."""
+    metode = hasil["metode"]
+    if metode.startswith("Huffman"):
+        return 1
+    if metode.startswith("Run-Length"):
+        return 2
+    if metode.startswith("Kombinasi RLE + Huffman"):
+        return 3
+    if metode.startswith("Quantizing"):
+        return 4
+    raise ValueError(f"Metode kompresi tidak dikenali untuk ekspor .bin: {metode}")
+
+
+def simpan_ke_bin(hasil, filepath):
+    """Simpan hasil pemampatan (header + metadata rekonstruksi + payload) ke file .bin."""
+    citra = hasil["citra_hasil"]
+    metode_id = _identifikasi_metode(hasil)
+    mode_flag = 0 if citra.mode == "L" else 1
+
+    buf = bytearray()
+    buf.extend(struct.pack("<4sBIIB", _MAGIC_BIN, metode_id, citra.lebar, citra.tinggi, mode_flag))
+
+    if metode_id == 1:
+        for enc in hasil["detail_kanal"]:
+            frek = enc["frekuensi"]
+            buf.extend(struct.pack("<H", len(frek)))
+            for simbol, cnt in sorted(frek.items()):
+                buf.extend(struct.pack("<BI", simbol, cnt))
+            packed, bit_len = _pack_bitstream(enc["bitstream"])
+            buf.extend(struct.pack("<III", enc["jumlah_simbol"], bit_len, len(packed)))
+            buf.extend(packed)
+
+    elif metode_id == 2:
+        for pasangan in hasil["pasangan_kanal"]:
+            buf.extend(struct.pack("<I", len(pasangan)))
+            for nilai, panjang in pasangan:
+                buf.extend(struct.pack("<BI", nilai, panjang))
+
+    elif metode_id == 3:
+        for det in hasil["detail_kanal"]:
+            enc = det["huffman"]
+            frek = enc["frekuensi"]
+            buf.extend(struct.pack("<I", len(frek)))
+            for simbol, cnt in sorted(frek.items()):
+                buf.extend(struct.pack("<II", simbol, cnt))
+            packed, bit_len = _pack_bitstream(enc["bitstream"])
+            buf.extend(struct.pack("<III", enc["jumlah_simbol"], bit_len, len(packed)))
+            buf.extend(packed)
+
+    elif metode_id == 4:
+        bit_baru = hasil["bit_baru"]
+        buf.extend(struct.pack("<B", bit_baru))
+        fmt_idx = f"0{bit_baru}b"
+        for m_idx, tabel in zip(hasil["matriks_terkuantisasi"], hasil["tabel_kanal"]):
+            buf.extend(struct.pack("<H", len(tabel)))
+            for row in tabel:
+                buf.extend(struct.pack("<B", row["nilai_rekonstruksi"]))
+            bitstring = "".join(format(idx, fmt_idx) for baris in m_idx for idx in baris)
+            packed, bit_len = _pack_bitstream(bitstring)
+            buf.extend(struct.pack("<II", bit_len, len(packed)))
+            buf.extend(packed)
+
+    os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
+    with open(filepath, "wb") as f:
+        f.write(buf)
+    return len(buf)
+
+
+def muat_dari_bin(filepath):
+    """Baca file .bin dan decode kembali menjadi objek Citra."""
+    with open(filepath, "rb") as f:
+        data = f.read()
+
+    offset = 0
+    magic, metode_id, lebar, tinggi, mode_flag = struct.unpack_from("<4sBIIB", data, offset)
+    offset += struct.calcsize("<4sBIIB")
+    if magic != _MAGIC_BIN:
+        raise ValueError(f"Format file .bin tidak valid: {filepath}")
+
+    mode = "L" if mode_flag == 0 else "RGB"
+    n_kanal = 1 if mode == "L" else 3
+    kanal_hasil = []
+
+    if metode_id == 1:
+        for _ in range(n_kanal):
+            (n_sym,) = struct.unpack_from("<H", data, offset)
+            offset += 2
+            frek = {}
+            for _ in range(n_sym):
+                simbol, cnt = struct.unpack_from("<BI", data, offset)
+                offset += 5
+                frek[simbol] = cnt
+            jumlah_simbol, bit_len, byte_len = struct.unpack_from("<III", data, offset)
+            offset += 12
+            packed = data[offset:offset + byte_len]
+            offset += byte_len
+            pohon = bangun_pohon_huffman(frek)
+            bitstream = _unpack_bitstream(packed, bit_len)
+            dec_1d = huffman_decode_data(bitstream, pohon, jumlah_simbol)
+            kanal_hasil.append(_bentuk_kanal(dec_1d, lebar, tinggi))
+
+    elif metode_id == 2:
+        for _ in range(n_kanal):
+            (n_pairs,) = struct.unpack_from("<I", data, offset)
+            offset += 4
+            pasangan = []
+            for _ in range(n_pairs):
+                nilai, panjang = struct.unpack_from("<BI", data, offset)
+                offset += 5
+                pasangan.append((nilai, panjang))
+            dec_1d = rle_decode_data(pasangan)
+            kanal_hasil.append(_bentuk_kanal(dec_1d, lebar, tinggi))
+
+    elif metode_id == 3:
+        for _ in range(n_kanal):
+            (n_sym,) = struct.unpack_from("<I", data, offset)
+            offset += 4
+            frek = {}
+            for _ in range(n_sym):
+                simbol, cnt = struct.unpack_from("<II", data, offset)
+                offset += 8
+                frek[simbol] = cnt
+            jumlah_simbol, bit_len, byte_len = struct.unpack_from("<III", data, offset)
+            offset += 12
+            packed = data[offset:offset + byte_len]
+            offset += byte_len
+            pohon = bangun_pohon_huffman(frek)
+            bitstream = _unpack_bitstream(packed, bit_len)
+            dec_barisan = huffman_decode_data(bitstream, pohon, jumlah_simbol)
+            dec_pasangan = barisan_ke_rle(dec_barisan)
+            dec_1d = rle_decode_data(dec_pasangan)
+            kanal_hasil.append(_bentuk_kanal(dec_1d, lebar, tinggi))
+
+    elif metode_id == 4:
+        (bit_baru,) = struct.unpack_from("<B", data, offset)
+        offset += 1
+        total_piksel_kanal = lebar * tinggi
+        for _ in range(n_kanal):
+            (n_grup,) = struct.unpack_from("<H", data, offset)
+            offset += 2
+            rek_vals = list(struct.unpack_from(f"<{n_grup}B", data, offset))
+            offset += n_grup
+            bit_len, byte_len = struct.unpack_from("<II", data, offset)
+            offset += 8
+            packed = data[offset:offset + byte_len]
+            offset += byte_len
+            bitstring = _unpack_bitstream(packed, bit_len)
+            dec_1d = [
+                rek_vals[int(bitstring[i * bit_baru:(i + 1) * bit_baru], 2)]
+                for i in range(total_piksel_kanal)
+            ]
+            kanal_hasil.append(_bentuk_kanal(dec_1d, lebar, tinggi))
+
+    else:
+        raise ValueError(f"ID metode tidak dikenal pada file .bin: {metode_id}")
+
+    return Citra(lebar, tinggi, mode, kanal_hasil)
+
+
+# ---------------------------------------------------------------------------
 # Utilitas Cetak Laporan & Menu Interaktif (NoMain)
 # ---------------------------------------------------------------------------
 
@@ -638,8 +829,22 @@ def run(original_img):
     print("[4] Quantizing Compression — Reduksi Derajat Keabuan (Lossy)")
     choice = prompt_int("Pilih sub-operasi pemampatan: ", 1, 4)
 
+    nama_metode = {1: "huffman", 2: "rle", 3: "rle_huffman", 4: "kuantisasi"}[choice]
+    mode_tag = "gray" if working_img.mode == "L" else "rgb"
+    output_dir = os.path.join(PROJECT_DIR, "output", "op_kompresi", f"{nama_metode}_{mode_tag}")
+    os.makedirs(output_dir, exist_ok=True)
+
+    bmp_awal_path = os.path.join(output_dir, "awal.bmp")
+    bin_path = os.path.join(output_dir, "terkompresi.bin")
+    bmp_hasil_path = os.path.join(output_dir, "hasil.bmp")
+
+    # 1. Encode citra input menjadi format .bmp mentah (dapat dilihat langsung)
+    simpan_pil(working_img, bmp_awal_path)
+    citra_bmp_awal = load_image(bmp_awal_path)
+
+    # 2. Kompresi citra dari .bmp menjadi bitstream/data terkompresi
     if choice == 1:
-        hasil = kompresi_huffman(working_img)
+        hasil = kompresi_huffman(citra_bmp_awal)
         _cetak_ringkasan(hasil)
         tanya = input("Tampilkan sampel tabel kode Huffman? (y/N): ").strip().lower()
         if tanya == "y":
@@ -647,7 +852,7 @@ def run(original_img):
         label = f"Huffman Lossless (Rasio {hasil['rasio']:.1f}%)"
 
     elif choice == 2:
-        hasil = kompresi_rle(working_img)
+        hasil = kompresi_rle(citra_bmp_awal)
         _cetak_ringkasan(hasil)
         print(f"  Elemen Awal : {hasil['jumlah_nilai_asli']:,} | Elemen RLE : {hasil['jumlah_nilai_rle']:,} "
               f"(Rasio Elemen: {hasil['rasio_nilai']:.2f}%)")
@@ -657,7 +862,7 @@ def run(original_img):
         label = f"RLE Lossless (Rasio {hasil['rasio']:.1f}%)"
 
     elif choice == 3:
-        hasil = kompresi_rle_huffman(working_img)
+        hasil = kompresi_rle_huffman(citra_bmp_awal)
         _cetak_ringkasan(hasil)
         print(f"  Jumlah Elemen RLE (sebelum Huffman) : {hasil['jumlah_nilai_rle']:,}")
         tanya = input("Tampilkan sampel tabel kode Huffman (hasil RLE)? (y/N): ").strip().lower()
@@ -667,7 +872,7 @@ def run(original_img):
 
     else:
         n_level = prompt_int("Masukkan jumlah kelompok/level keabuan baru (2-256, misal 4 atau 16): ", 2, 256)
-        hasil = kompresi_kuantisasi(working_img, jumlah_kelompok=n_level)
+        hasil = kompresi_kuantisasi(citra_bmp_awal, jumlah_kelompok=n_level)
         _cetak_ringkasan(hasil)
         print(f"  Representasi Baru : {hasil['bit_baru']} bit/piksel ({n_level} level)")
         tanya = input("Tampilkan tabel pengelompokan kuantisasi? (y/N): ").strip().lower()
@@ -675,7 +880,23 @@ def run(original_img):
             _cetak_tabel_kuantisasi(hasil["tabel_kanal"])
         label = f"Kuantisasi {n_level} Level (PSNR {hasil['psnr']:.2f} dB)"
 
-    display_comparison(working_img, hasil["citra_hasil"], label)
+    # 3. Simpan hasil kompresi ke .bin, lalu decode dari .bin kembali menjadi .bmp
+    simpan_ke_bin(hasil, bin_path)
+    citra_decoded = muat_dari_bin(bin_path)
+    simpan_pil(citra_decoded, bmp_hasil_path)
+    citra_bmp_hasil = load_image(bmp_hasil_path)
+
+    size_bmp_awal = os.path.getsize(bmp_awal_path)
+    size_bin = os.path.getsize(bin_path)
+    size_bmp_hasil = os.path.getsize(bmp_hasil_path)
+    rasio_file = hitung_rasio_kompresi(size_bmp_awal, size_bin)
+
+    print("\n--- PIPELINE BERBASIS FILE (.bmp -> .bin -> .bmp) ---")
+    print(f"  [1] BMP Awal   : {bmp_awal_path} ({size_bmp_awal:,} byte)")
+    print(f"  [2] File .bin  : {bin_path} ({size_bin:,} byte, efisiensi file {rasio_file:.2f}%)")
+    print(f"  [3] BMP Hasil  : {bmp_hasil_path} ({size_bmp_hasil:,} byte)")
+
+    display_comparison(citra_bmp_awal, citra_bmp_hasil, label)
 
 
 if __name__ == "__main__":

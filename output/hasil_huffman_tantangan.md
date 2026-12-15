@@ -1,25 +1,31 @@
 # Pemampatan Citra — Statistical Compression (Huffman Lossless)
 
 - **Citra Masukan**: `img/Tantangan.jpg` (853 × 1280 piksel, mode asli `RGB`)
-- **Program**: `Demo UAS.py` (self-standing)
-- **Opsi Mode Warna**:
-  1. `[1]` Pertahankan mode asli (`RGB`, 3 kanal)
-  2. `[2]` Ubah ke mode berlawanan (`Grayscale (L)`, 1 kanal via `convert_color(..., method="luminance")`)
+- **Modul**: `src/op_kompresi.py` (`run()` → `kompresi_huffman()` → `simpan_ke_bin()` → `muat_dari_bin()`)
+- **Alur Pipeline Berbasis File**:
+  ```text
+  img/Tantangan.jpg ──▶ awal.bmp ──▶ terkompresi.bin (PCD1) ──▶ hasil.bmp
+  ```
+- **Direktori Artefak**: `output/op_kompresi/huffman_rgb/` dan `output/op_kompresi/huffman_gray/`
 
 ## Ringkasan Perbandingan Mode RGB vs Grayscale (L)
 
 | Aspek | Opsi [1]: RGB (3 Kanal) | Opsi [2]: Grayscale (L) |
 | :--- | ---: | ---: |
-| Ukuran Asli | 26,204,160 bit (3,275,520.00 byte) | 8,734,720 bit (1,091,840.00 byte) |
-| Ukuran Kompresi | 23,927,027 bit (2,990,878.38 byte) | 7,965,349 bit (995,668.62 byte) |
-| Rasio Kompresi | 8.69% | 8.81% |
-| RMS Error | 0.0000 | 0.0000 |
+| Ukuran Data Piksel Asli | 26,204,160 bit (3,275,520.00 byte) | 8,734,720 bit (1,091,840.00 byte) |
+| Ukuran Bitstream Kompresi | 23,927,027 bit (2,990,878.38 byte) | 7,965,349 bit (995,668.62 byte) |
+| Rasio Kompresi (Bitstream) | 8.69% | 8.81% |
+| Ukuran File `awal.bmp` | 3,276,854 byte | 1,096,758 byte |
+| Ukuran File `terkompresi.bin` | 2,994,776 byte | 996,977 byte |
+| Efisiensi File di Disk (`.bmp` → `.bin`) | 8.61% | 9.10% |
+| Ukuran File `hasil.bmp` | 3,276,854 byte | 1,096,758 byte |
+| RMS Error (`awal.bmp` vs `hasil.bmp`) | 0.0000 | 0.0000 |
 | PSNR | tak hingga (Lossless Sempurna) | tak hingga (Lossless Sempurna) |
 | Status Histogram | `IDENTIK (Citra Sama)` | `IDENTIK (Citra Sama)` |
 
 ---
 
-## 1. Opsi [1] — Mode Asli `RGB` (3 Kanal)
+## 1. Opsi [1] — Mode Asli `RGB` (`output/op_kompresi/huffman_rgb/`)
 
 ### HASIL PEMAMPATAN: Huffman (Lossless) — Mode `RGB`
 
@@ -27,11 +33,19 @@
 | :--- | :--- |
 | Metode | Huffman (Lossless) |
 | Mode Warna Masukan | `RGB` (3 kanal) |
-| Ukuran Asli | 26,204,160 bit (3,275,520.00 byte) |
-| Ukuran Kompresi | 23,927,027 bit (2,990,878.38 byte) |
-| Rasio Kompresi | 8.69% |
-| RMS Error | 0.0000 |
+| Ukuran Data Piksel Asli | 26,204,160 bit (3,275,520.00 byte) |
+| Ukuran Bitstream Terkompresi | 23,927,027 bit (2,990,878.38 byte) |
+| Rasio Kompresi (Bitstream) | 8.69% |
+| RMS Error (`awal.bmp` vs `hasil.bmp`) | 0.0000 (0 piksel berbeda) |
 | PSNR | tak hingga (Lossless Sempurna) |
+
+### Pipeline File `.bmp → .bin → .bmp`
+
+| Tahap | File | Ukuran di Disk | Keterangan |
+| :--- | :--- | ---: | :--- |
+| 1. Encode ke BMP Awal | `output/op_kompresi/huffman_rgb/awal.bmp` | 3,276,854 byte | Citra mentah tak terkompresi |
+| 2. Kompresi ke Biner | `output/op_kompresi/huffman_rgb/terkompresi.bin` | 2,994,776 byte | Header `PCD1` (metode `1`), efisiensi **8.61%** |
+| 3. Decode ke BMP Hasil | `output/op_kompresi/huffman_rgb/hasil.bmp` | 3,276,854 byte | Hasil rekonstruksi identik dengan `awal.bmp` |
 
 #### Ringkasan Per Kanal
 
@@ -2526,7 +2540,7 @@ Node(frek=1,091,840)
 
 </details>
 
-### Perbandingan Citra Asli dengan Hasil: Huffman Lossless (Rasio 8.69%)
+### Perbandingan `awal.bmp` dengan `hasil.bmp`: Huffman Lossless (Rasio 8.69%)
 
 - **Status Histogram**: `IDENTIK (Citra Sama)`
 - **File Gambar**: `output/perbandingan_huffman_tantangan.png`
@@ -2535,7 +2549,7 @@ Node(frek=1,091,840)
 
 ---
 
-## 2. Opsi [2] — Konversi ke `Grayscale (L)` (Luminance)
+## 2. Opsi [2] — Konversi ke `Grayscale (L)` (`output/op_kompresi/huffman_gray/`)
 
 ### HASIL PEMAMPATAN: Huffman (Lossless) — Mode `L`
 
@@ -2543,11 +2557,19 @@ Node(frek=1,091,840)
 | :--- | :--- |
 | Metode | Huffman (Lossless) |
 | Mode Warna Masukan | `L` (1 kanal) |
-| Ukuran Asli | 8,734,720 bit (1,091,840.00 byte) |
-| Ukuran Kompresi | 7,965,349 bit (995,668.62 byte) |
-| Rasio Kompresi | 8.81% |
-| RMS Error | 0.0000 |
+| Ukuran Data Piksel Asli | 8,734,720 bit (1,091,840.00 byte) |
+| Ukuran Bitstream Terkompresi | 7,965,349 bit (995,668.62 byte) |
+| Rasio Kompresi (Bitstream) | 8.81% |
+| RMS Error (`awal.bmp` vs `hasil.bmp`) | 0.0000 (0 piksel berbeda) |
 | PSNR | tak hingga (Lossless Sempurna) |
+
+### Pipeline File `.bmp → .bin → .bmp`
+
+| Tahap | File | Ukuran di Disk | Keterangan |
+| :--- | :--- | ---: | :--- |
+| 1. Encode ke BMP Awal | `output/op_kompresi/huffman_gray/awal.bmp` | 1,096,758 byte | Citra mentah tak terkompresi |
+| 2. Kompresi ke Biner | `output/op_kompresi/huffman_gray/terkompresi.bin` | 996,977 byte | Header `PCD1` (metode `1`), efisiensi **9.10%** |
+| 3. Decode ke BMP Hasil | `output/op_kompresi/huffman_gray/hasil.bmp` | 1,096,758 byte | Hasil rekonstruksi identik dengan `awal.bmp` |
 
 ### Tree Biner Huffman
 
@@ -3380,7 +3402,7 @@ Node(frek=1,091,840)
 
 </details>
 
-### Perbandingan Citra Asli dengan Hasil: Huffman Lossless (Rasio 8.81%)
+### Perbandingan `awal.bmp` dengan `hasil.bmp`: Huffman Lossless (Rasio 8.81%)
 
 - **Status Histogram**: `IDENTIK (Citra Sama)`
 - **File Gambar**: `output/perbandingan_huffman_tantangan_grayscale.png`
