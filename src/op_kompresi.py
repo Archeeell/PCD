@@ -19,9 +19,11 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from src.utils import (Citra, buat_kosong, klem,
                            display_comparison, prompt_int, run_standalone)
+    from src.op_titik import convert_color
 else:
     from .utils import (Citra, buat_kosong, klem,
                         display_comparison, prompt_int, run_standalone)
+    from .op_titik import convert_color
 
 
 # ---------------------------------------------------------------------------
@@ -614,6 +616,21 @@ def _cetak_tabel_kuantisasi(tabel_kanal):
 
 
 def run(original_img):
+    mode_sekarang = "Grayscale (L)" if original_img.mode == "L" else "RGB (3 Kanal)"
+    mode_lawan = "RGB (3 Kanal)" if original_img.mode == "L" else "Grayscale (L)"
+
+    print("\n--- PILIHAN MODE WARNA INPUT ---")
+    print(f"Mode citra saat ini: {mode_sekarang}")
+    print(f"[1] Pertahankan mode saat ini ({mode_sekarang})")
+    print(f"[2] Ubah ke mode berlawanan ({mode_lawan})")
+    mode_choice = prompt_int("Pilih perlakuan mode warna: ", 1, 2)
+
+    if mode_choice == 2:
+        working_img = convert_color(original_img, method="luminance")
+        print(f"Citra dikonversi menjadi {mode_lawan} ({working_img.lebar}x{working_img.tinggi}).")
+    else:
+        working_img = original_img
+
     print("\n--- PEMAMPATAN CITRA (IMAGE COMPRESSION) ---")
     print("[1] Statistical Compression — Metode Huffman (Lossless)")
     print("[2] Spatial Compression — Run-Length Encoding / RLE (Lossless)")
@@ -622,7 +639,7 @@ def run(original_img):
     choice = prompt_int("Pilih sub-operasi pemampatan: ", 1, 4)
 
     if choice == 1:
-        hasil = kompresi_huffman(original_img)
+        hasil = kompresi_huffman(working_img)
         _cetak_ringkasan(hasil)
         tanya = input("Tampilkan sampel tabel kode Huffman? (y/N): ").strip().lower()
         if tanya == "y":
@@ -630,7 +647,7 @@ def run(original_img):
         label = f"Huffman Lossless (Rasio {hasil['rasio']:.1f}%)"
 
     elif choice == 2:
-        hasil = kompresi_rle(original_img)
+        hasil = kompresi_rle(working_img)
         _cetak_ringkasan(hasil)
         print(f"  Elemen Awal : {hasil['jumlah_nilai_asli']:,} | Elemen RLE : {hasil['jumlah_nilai_rle']:,} "
               f"(Rasio Elemen: {hasil['rasio_nilai']:.2f}%)")
@@ -640,7 +657,7 @@ def run(original_img):
         label = f"RLE Lossless (Rasio {hasil['rasio']:.1f}%)"
 
     elif choice == 3:
-        hasil = kompresi_rle_huffman(original_img)
+        hasil = kompresi_rle_huffman(working_img)
         _cetak_ringkasan(hasil)
         print(f"  Jumlah Elemen RLE (sebelum Huffman) : {hasil['jumlah_nilai_rle']:,}")
         tanya = input("Tampilkan sampel tabel kode Huffman (hasil RLE)? (y/N): ").strip().lower()
@@ -650,7 +667,7 @@ def run(original_img):
 
     else:
         n_level = prompt_int("Masukkan jumlah kelompok/level keabuan baru (2-256, misal 4 atau 16): ", 2, 256)
-        hasil = kompresi_kuantisasi(original_img, jumlah_kelompok=n_level)
+        hasil = kompresi_kuantisasi(working_img, jumlah_kelompok=n_level)
         _cetak_ringkasan(hasil)
         print(f"  Representasi Baru : {hasil['bit_baru']} bit/piksel ({n_level} level)")
         tanya = input("Tampilkan tabel pengelompokan kuantisasi? (y/N): ").strip().lower()
@@ -658,7 +675,7 @@ def run(original_img):
             _cetak_tabel_kuantisasi(hasil["tabel_kanal"])
         label = f"Kuantisasi {n_level} Level (PSNR {hasil['psnr']:.2f} dB)"
 
-    display_comparison(original_img, hasil["citra_hasil"], label)
+    display_comparison(working_img, hasil["citra_hasil"], label)
 
 
 if __name__ == "__main__":
