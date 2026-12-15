@@ -1,7 +1,7 @@
 # Pemampatan Citra — Statistical Compression (Huffman Lossless)
 
 - **Citra Masukan**: `img/Tantangan.jpg` (853 × 1280 piksel, mode asli `RGB`)
-- **Modul**: `src/op_kompresi.py` (`run()` → `kompresi_huffman()`)
+- **Program**: `Demo UAS.py` (self-standing)
 - **Opsi Mode Warna**:
   1. `[1]` Pertahankan mode asli (`RGB`, 3 kanal)
   2. `[2]` Ubah ke mode berlawanan (`Grayscale (L)`, 1 kanal via `convert_color(..., method="luminance")`)
